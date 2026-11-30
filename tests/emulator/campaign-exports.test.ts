@@ -454,5 +454,39 @@ describe('emulator campaign exports', () => {
       expect(playlist.error).toBeNull();
       expect(playlist.data?.rowCount).toBe(0);
     });
+
+    it('reports the current status only on today, and active on earlier days', () => {
+      const id = createActive();
+      emu.transition(id, 'set_metrics', undefined, undefined, { cycleDay: 4 });
+      emu.transition(id, 'end');
+
+      const rows = engagement(id);
+      expect(rows).toHaveLength(12);
+      for (const row of rows) {
+        expect(row.status).toBe(row.report_date === isoDay() ? 'ended' : 'active');
+      }
+    });
+  });
+
+  describe('Content-Disposition', () => {
+    it('names the breakdown file after the campaign and resolved window', () => {
+      const id = createActive();
+      const response = get(`/v1/campaigns/${id}/metrics/breakdown/export`);
+
+      expect(response.headers?.['Content-Disposition']).toBe(
+        `attachment; filename="breakdown_${id}_${isoDay(-89)}_${isoDay()}.jsonl"`,
+      );
+    });
+
+    it('names the engagement file after the campaign and the requested window', () => {
+      const id = createActive();
+      const response = get(
+        `/v1/campaigns/${id}/metrics/engagement/export?startDate=${isoDay(-2)}&endDate=${isoDay()}`,
+      );
+
+      expect(response.headers?.['Content-Disposition']).toBe(
+        `attachment; filename="engagement_${id}_${isoDay(-2)}_${isoDay()}.jsonl"`,
+      );
+    });
   });
 });

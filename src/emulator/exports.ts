@@ -293,11 +293,15 @@ export function buildEngagementRows(
   );
   const streams = splitInt(totals.streams, count);
   const exportedAt = now.toISOString();
+  const todayIso = toIsoDate(startOfUtcDay(now));
 
   return cells.flatMap((cell, index) => {
     if (!inWindow(cell.reportDate, window)) {
       return [];
     }
+    // Only today carries the campaign's current status. Earlier days were
+    // active while the campaign was delivering, and no history is kept.
+    const status = cell.reportDate === todayIso ? campaign.status : 'active';
     const newCount = newListeners[index] ?? 0;
     const returningCount = returningListeners[index] ?? 0;
     const listeners = newCount + returningCount;
@@ -315,7 +319,7 @@ export function buildEngagementRows(
       campaign_id: campaign.campaignId,
       campaign_name: campaign.campaignName,
       ...campaignTarget(campaign),
-      status: campaign.status,
+      status,
       engagement_context: engagementContext,
       country_code: cell.countryCode,
       engaged_track_isrc: null,

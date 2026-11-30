@@ -281,6 +281,8 @@ const { data } = await soundlink.metrics.breakdown.export.collect(id);
 - **Countries:** a fixed list, `DE`, `GB` and `US`, for every campaign. `tierTargeting` is not stored.
 - **Splitting:** each total is split evenly across the days and countries. The remainder goes to the earliest rows, so the sums are exact. Over all active days, breakdown `spend_media`, `streams` and `listeners` equal the overview. A narrower window returns a subset of those rows, so its sums are smaller.
 - **Engagement totals:** engagement `listeners` is new plus returning, as in the row schema, so it sums to the overview's `total_listeners`. `new_listeners` sums to the overview's `listeners`, and `streams` to its `streams`.
+- **Status:** engagement rows for today carry the campaign's current status. Earlier days report `active`, because the emulator keeps no status history.
+- **Download name:** responses carry `Content-Disposition: attachment; filename="breakdown_{campaignId}_{startDate}_{endDate}.jsonl"` (or `engagement_…`), using the resolved window.
 - **`engagementContext`:** `playlist` for a playlist campaign, otherwise `catalog`. Filtering for the other context returns an empty `200`. The engaged track is the promoted track, or the placeholder `emulator_track` for a playlist campaign.
 - **Dates:** `endDate` defaults to today and `startDate` to 89 days before `endDate`. A range wider than 90 days returns `400 invalid_query_parameter`, and `endDate` before `startDate` returns `400 invalid_date_range`. A future `endDate` is allowed.
 - **Fees:** each row's `fees` use the same rate as the overview and are rounded per row, so across rows they can differ from the overview by a cent or two.

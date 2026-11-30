@@ -102,7 +102,7 @@ function failure(
   };
 }
 
-function jsonlResponse(rows: unknown[]): EmulatorResponse {
+function jsonlResponse(rows: unknown[], filename: string): EmulatorResponse {
   return {
     status: 200,
     json: null,
@@ -110,6 +110,7 @@ function jsonlResponse(rows: unknown[]): EmulatorResponse {
     headers: {
       'Content-Type': 'application/x-ndjson',
       'X-Row-Count': String(rows.length),
+      'Content-Disposition': `attachment; filename="${filename}"`,
     },
   };
 }
@@ -739,7 +740,11 @@ function handleBreakdownExport(
   if (!window.ok) {
     return failure(400, window.code, window.message);
   }
-  return jsonlResponse(buildBreakdownRows(store, campaign, window.value, now));
+  const { startDate, endDate } = window.value;
+  return jsonlResponse(
+    buildBreakdownRows(store, campaign, window.value, now),
+    `breakdown_${campaign.campaignId}_${startDate}_${endDate}.jsonl`,
+  );
 }
 
 /**
@@ -769,8 +774,10 @@ function handleEngagementExport(
       'engagementContext must be catalog or playlist.',
     );
   }
+  const { startDate, endDate } = window.value;
   return jsonlResponse(
     buildEngagementRows(store, campaign, window.value, context ?? undefined, now),
+    `engagement_${campaign.campaignId}_${startDate}_${endDate}.jsonl`,
   );
 }
 
