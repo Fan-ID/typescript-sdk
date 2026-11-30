@@ -230,6 +230,13 @@ function parseSelectedCreatives(
     );
   }
 
+  return parseCreativeItems(list);
+}
+
+/** Per-creative rules, shared by `full_control` create and add-creatives. */
+function parseCreativeItems(
+  list: unknown[],
+): { ok: true; value: EmulatorSelectedCreative[] } | ParseCreateFailure {
   const value: EmulatorSelectedCreative[] = [];
   for (const [index, item] of list.entries()) {
     const creative = (item ?? {}) as Record<string, unknown>;
@@ -560,6 +567,18 @@ export function dispatch(
     return handleIncreaseBudget(
       store,
       decodeURIComponent(increaseBudgetCampaignId),
+      request,
+    );
+  }
+
+  const addCreativesCampaignId = matchPathGroup(
+    pathname,
+    /^\/v1\/campaigns\/([^/]+)\/creatives$/,
+  );
+  if (method === 'POST' && addCreativesCampaignId) {
+    return handleAddCreatives(
+      store,
+      decodeURIComponent(addCreativesCampaignId),
       request,
     );
   }
@@ -1147,6 +1166,77 @@ function parseIncreaseBody(body: unknown): ParsedIncrease {
     ok: true,
     value: { amount, mode: mode as BudgetIncreaseMode, targetDailyBudget: target },
   };
+}
+
+const ADD_CREATIVES_MAX = 5;
+
+/**
+ * `POST /v1/campaigns/:id/creatives`: appends 1 to 5 videos to a live track
+ * campaign. Rendering is not simulated, so the creatives show up at once.
+ */
+function handleAddCreatives(
+  store: EmulatorStore,
+  campaignId: string,
+  request: EmulatorRequest,
+): EmulatorResponse {
+  const idem = readIdempotencyKey(request.headers);
+  if ('status' in idem) {
+    return idem;
+  }
+
+  const body = request.body;
+  const list =
+    body !== null && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>).selectedCreatives
+      : undefined;
+  if (!Array.isArray(list) || list.length < 1 || list.length > ADD_CREATIVES_MAX) {
+    return failure(
+      400,
+      'invalid_request',
+      `selectedCreatives must have between 1 and ${String(ADD_CREATIVES_MAX)} entries.`,
+    );
+  }
+  const parsed = parseCreativeItems(list);
+  if (!parsed.ok) {
+    return failure(parsed.status, parsed.code, parsed.message);
+  }
+
+  const campaign = store.getCampaign(campaignId);
+  if (!campaign) {
+    return failure(404, 'campaign_not_found', 'Campaign not found.');
+  }
+
+  const requestHash = hashPayload({ campaignId, selectedCreatives: parsed.value });
+  const existing = store.getIdempotency(idem.key);
+  if (existing) {
+    if (existing.requestHash !== requestHash) {
+      return failure(
+        409,
+        'idempotency_key_conflict',
+        'This Idempotency-Key was already used with a different request body.',
+      );
+    }
+    return success(existing.status, existing.body);
+  }
+
+  if (campaign.status !== 'active' || campaign.playlistId) {
+    return failure(
+      400,
+      'invalid_request',
+      `Cannot add creatives to campaign in status "${campaign.status}".`,
+    );
+  }
+
+  campaign.addedCreatives.push(...parsed.value);
+  store.updateCampaign(campaign);
+
+  const responseBody = {
+    campaignId: campaign.campaignId,
+    status: 'adding_creatives',
+    videoCount: parsed.value.length,
+  };
+  store.setIdempotency(idem.key, { requestHash, status: 202, body: responseBody });
+  return success(202, responseBody);
 }
 
 /**

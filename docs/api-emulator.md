@@ -263,6 +263,24 @@ const { data } = await soundlink.campaigns.increaseBudget(
 
 Because the committed budget grows with the top-up, stopping the campaign refunds the unspent part of it.
 
+### Add creatives
+
+`POST /v1/campaigns/:id/creatives` appends 1 to 5 `selectedCreatives` to an `active` track campaign and returns `202 { campaignId, status: 'adding_creatives', videoCount }`. It needs an `Idempotency-Key`. A replay returns the stored response, and the same key with a different body returns `409 idempotency_key_conflict`.
+
+```ts
+await soundlink.campaigns.addCreatives(
+  id,
+  { selectedCreatives: [{ videoId: 'vid-a', caption: 'New drop' }] },
+  { idempotencyKey: 'add-1' },
+);
+// metrics/creatives now lists vid-a
+```
+
+- Creatives show up in `metrics/creatives` at once. Rendering and the `CAMPAIGN_AD_CREATIVES_ADDED` activity event are not simulated.
+- Once a campaign has real creatives, they replace the partner-upload placeholder in `metrics/creatives`.
+- Not modeled: the `409 creatives_addition_in_progress` response, and the Meta-ads and video-ownership checks.
+- A campaign that is not `active`, or a playlist campaign, returns `400 invalid_request`. An unknown campaign returns `404 campaign_not_found`.
+
 ### Breakdown and engagement exports
 
 `GET /v1/campaigns/:id/metrics/breakdown/export` and `GET /v1/campaigns/:id/metrics/engagement/export` return JSONL (`application/x-ndjson`, with an `X-Row-Count` header). The rows come from the metrics you set with `set_metrics`, so the totals match the overview.
@@ -325,5 +343,5 @@ Stop Idempotency-Key hashes `{ campaignId }` only. Stopping while `creating` rel
 - `reject_meta` does not refund; public `stop` / harness `end` do.
 - Create `402` releases the key (unlike some budget-increase replay paths). Retry with a new key anyway.
 - Genre, Spotify URL shape, and `strategyType` are not validated, so a value production would reject with `422` can return `201` here.
-- Only a subset of `/v1` is implemented (ping, wallet, strategies, campaigns create/get/list/stop, metrics overview/creatives/creatives batch/breakdown export/engagement export, pixels list/save/delete/test-events).
+- Only a subset of `/v1` is implemented (ping, wallet, strategies, campaigns create/get/list/stop/add creatives, metrics overview/creatives/creatives batch/breakdown export/engagement export, pixels list/save/delete/test-events).
 - Pixel test-events do not call Meta. A saved pixel returns `200` with `status: "sent"`. Send health stays `ok`. `meta_pixel_conflict` and `pixel_in_use` are not returned: one organization, and soundlinks are not stored. Custom pixels are enabled.
