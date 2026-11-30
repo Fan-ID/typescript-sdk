@@ -473,6 +473,19 @@ describe('Campaigns resource', () => {
     });
   });
 
+  it('adds creatives to a campaign', async () => {
+    const response = await soundlink.campaigns.addCreatives(
+      'camp_abc123',
+      { selectedCreatives: [{ videoId: 'vid-a', caption: 'New drop' }] },
+      { idempotencyKey: 'add-creatives-01' },
+    );
+
+    expect(response).toMatchObject({
+      error: null,
+      data: { campaignId: 'camp_abc123', status: 'adding_creatives', videoCount: 1 },
+    });
+  });
+
   it('increases budget', async () => {
     const response = await soundlink.campaigns.increaseBudget(
       'camp_abc123',

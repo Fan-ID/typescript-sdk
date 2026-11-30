@@ -40,6 +40,8 @@ import type {
   EngagementExportParams,
   EngagementRow,
   ExportCollection,
+  AddCampaignCreativesData,
+  AddCampaignCreativesRequest,
   IdempotencyOptions,
   IncreaseCampaignBudgetData,
   IncreaseCampaignBudgetRequest,
@@ -530,6 +532,25 @@ export class CampaignsResource {
   ): Promise<ApiResponse<IncreaseCampaignBudgetData>> {
     return this.http.post<IncreaseCampaignBudgetData>({
       path: `/campaigns/${encodeURIComponent(campaignId)}/budget/increase`,
+      body,
+      idempotencyKey: options.idempotencyKey,
+    });
+  }
+
+  /**
+   * Add 1 to 5 creatives to a live wallet campaign.
+   *
+   * Maps to `POST /v1/campaigns/{campaignId}/creatives`. Requires `campaigns:write`
+   * and `Idempotency-Key`. Returns `202` while the creatives render. Wallet
+   * campaigns only, and the campaign must be `active`.
+   */
+  addCreatives(
+    campaignId: string,
+    body: AddCampaignCreativesRequest,
+    options: IdempotencyOptions,
+  ): Promise<ApiResponse<AddCampaignCreativesData>> {
+    return this.http.post<AddCampaignCreativesData>({
+      path: `/campaigns/${encodeURIComponent(campaignId)}/creatives`,
       body,
       idempotencyKey: options.idempotencyKey,
     });

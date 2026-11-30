@@ -239,6 +239,34 @@ export const handlers: HttpHandler[] = [
     },
   ),
 
+  http.post(
+    `${BASE_URL}/v1/campaigns/:campaignId/creatives`,
+    async ({ request, params }) => {
+      const idempotencyKey = request.headers.get('Idempotency-Key');
+      if (!idempotencyKey) {
+        return errorEnvelope(
+          'invalid_request',
+          'Idempotency-Key header is required and must not be empty.',
+          400,
+        );
+      }
+
+      const body = (await request.json()) as { selectedCreatives: unknown[] };
+
+      return HttpResponse.json(
+        {
+          data: {
+            campaignId: String(params.campaignId),
+            status: 'adding_creatives',
+            videoCount: body.selectedCreatives.length,
+          },
+          meta: { requestId: REQUEST_ID },
+        },
+        { status: 202 },
+      );
+    },
+  ),
+
   http.post(`${BASE_URL}/v1/campaigns/:campaignId/stop`, ({ request, params }) => {
     const idempotencyKey = request.headers.get('Idempotency-Key');
     if (!idempotencyKey) {

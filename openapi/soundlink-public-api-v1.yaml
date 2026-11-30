@@ -903,6 +903,96 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /v1/campaigns/{campaignId}/creatives:
+    post:
+      operationId: addCampaignCreatives
+      summary: Add creatives to a live campaign
+      description: |
+        Adds 1-5 previously imported videos, each with an optional caption, to a
+        live wallet-funded campaign. Requires the `campaigns:write` scope and an
+        `Idempotency-Key` header.
+
+        **Wallet campaigns only** (`generation: 3`). The campaign must be
+        `active`, have live Meta ads, and target a Spotify track. Playlist
+        campaigns and playlist test campaigns return `400`.
+
+        You choose the videos and captions; you do not send audio. The audio is
+        the campaign track's preview. Videos are added as-is, without a creative
+        test. Rendering is asynchronous: the response is `202`, then
+        `CAMPAIGN_AD_CREATIVES_ADDED` appears in
+        `GET /v1/campaigns/{campaignId}/activity` and the new creatives appear in
+        `GET /v1/campaigns/{campaignId}/metrics/creatives`.
+
+        A video already on the campaign is not rejected. While the same
+        creatives are still rendering, a second request returns
+        `409 creatives_addition_in_progress`. That response is not stored under
+        the `Idempotency-Key`, so retry with the same key once rendering
+        finishes.
+
+        **Auth:** Accepts API key or OAuth Bearer (`campaigns:write`).
+      tags: [Campaigns]
+      x-required-scope: campaigns:write
+      security:
+        - apiKeyBearerAuth: []
+        - oauthBearer: []
+      parameters:
+        - $ref: '#/components/parameters/campaignId'
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCampaignCreativesRequest'
+            example:
+              selectedCreatives:
+                - videoId: 3f2b9c1e-7a4d-4e8b-9c55-1d2e3f4a5b6c
+                  useEmbeddedVideoAudio: false
+                  caption: New drop out now
+      responses:
+        '202':
+          description: Creatives accepted; rendering in progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddCampaignCreativesResponse'
+              example:
+                data:
+                  campaignId: campaign-uuid
+                  status: adding_creatives
+                  videoCount: 1
+                meta:
+                  requestId: 550e8400-e29b-41d4-a716-446655440000
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            The `Idempotency-Key` was reused with a different request body, or
+            creatives are already being added to this campaign.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                conflicting_body:
+                  value:
+                    error:
+                      code: idempotency_key_conflict
+                      message: 'This Idempotency-Key was already used with a different request body.'
+                    meta:
+                      requestId: 550e8400-e29b-41d4-a716-446655440000
+                addition_in_progress:
+                  value:
+                    error:
+                      code: creatives_addition_in_progress
+                      message: 'Creatives are already being added to this campaign. Retry after they finish rendering.'
+                    meta:
+                      requestId: 550e8400-e29b-41d4-a716-446655440000
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /v1/campaigns/{campaignId}/budget/increase:
     post:
       operationId: increaseCampaignBudget
@@ -3835,6 +3925,7 @@ components:
             - pixel_in_use
             - insufficient_credit
             - idempotency_key_conflict
+            - creatives_addition_in_progress
             - rate_limit_exceeded
             - invalid_video_url
             - video_import_limit_exceeded
@@ -4488,6 +4579,41 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/CampaignAutoRenewData'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    AddCampaignCreativesRequest:
+      type: object
+      required: [selectedCreatives]
+      properties:
+        selectedCreatives:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/SelectedCreative'
+          description: Previously imported videos to add to the live campaign.
+
+    CampaignAddCreativesData:
+      type: object
+      required: [campaignId, status, videoCount]
+      properties:
+        campaignId:
+          type: string
+        status:
+          type: string
+          enum: [adding_creatives]
+        videoCount:
+          type: integer
+          minimum: 1
+          maximum: 5
+
+    AddCampaignCreativesResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/CampaignAddCreativesData'
         meta:
           $ref: '#/components/schemas/Meta'
 

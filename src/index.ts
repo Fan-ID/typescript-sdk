@@ -76,6 +76,8 @@ export type {
   EngagementExportParams,
   EngagementRow,
   ExportCollection,
+  AddCampaignCreativesData,
+  AddCampaignCreativesRequest,
   FullControlCreativeDirection,
   Genre,
   IdempotencyOptions,

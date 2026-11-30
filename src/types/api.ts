@@ -32,6 +32,7 @@ export type PublicApiErrorCode =
   | 'pixel_in_use'
   | 'insufficient_credit'
   | 'idempotency_key_conflict'
+  | 'creatives_addition_in_progress'
   | 'rate_limit_exceeded'
   | 'invalid_video_url'
   | 'video_import_limit_exceeded'
@@ -617,6 +618,19 @@ export interface IncreaseCampaignBudgetRequest {
   amount: number;
   mode?: BudgetIncreaseMode;
   targetDailyBudget?: number;
+}
+
+/** Body for `POST /v1/campaigns/{campaignId}/creatives`. */
+export interface AddCampaignCreativesRequest {
+  /** 1 to 5 previously imported videos to add to the live campaign. */
+  selectedCreatives: SelectedCreative[];
+}
+
+/** `202` body from `POST /v1/campaigns/{campaignId}/creatives`. Rendering continues in the background. */
+export interface AddCampaignCreativesData {
+  campaignId: string;
+  status: 'adding_creatives';
+  videoCount: number;
 }
 
 export interface IncreaseCampaignBudgetData {

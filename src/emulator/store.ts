@@ -96,6 +96,8 @@ export interface EmulatorCampaignRecord {
   partnerUploadDisapprovalReason: string | null;
   /** Creatives from a `full_control` create. Empty for every other campaign. */
   selectedCreatives: EmulatorSelectedCreative[];
+  /** Creatives appended with `POST /v1/campaigns/:id/creatives`, in order. */
+  addedCreatives: EmulatorSelectedCreative[];
 }
 
 export interface IdempotencyRecord {
@@ -354,6 +356,7 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
         partnerUploadDisapproved: false,
         partnerUploadDisapprovalReason: null,
         selectedCreatives: input.selectedCreatives ?? [],
+        addedCreatives: [],
       };
       campaigns.set(campaignId, record);
       return record;
@@ -499,7 +502,8 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
         ? campaign.partnerUploadDisapprovalReason
         : null;
 
-      if (campaign.selectedCreatives.length === 0) {
+      const creatives = [...campaign.selectedCreatives, ...campaign.addedCreatives];
+      if (creatives.length === 0) {
         return {
           creatives: [
             buildCreativeGroup({
@@ -517,7 +521,7 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
       // Per-creative delivery is not simulated. The campaign totals are reported
       // on the first creative so the sum across creatives matches the overview.
       return {
-        creatives: campaign.selectedCreatives.map((creative, index) =>
+        creatives: creatives.map((creative, index) =>
           buildCreativeGroup({
             videoId: creative.videoId,
             caption: creative.caption,
