@@ -1219,7 +1219,14 @@ function handleAddCreatives(
     return success(existing.status, existing.body);
   }
 
-  if (campaign.status !== 'active' || campaign.playlistId) {
+  if (campaign.playlistId) {
+    return failure(
+      400,
+      'invalid_request',
+      'Creatives can only be added to track campaigns.',
+    );
+  }
+  if (campaign.status !== 'active') {
     return failure(
       400,
       'invalid_request',

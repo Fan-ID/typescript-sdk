@@ -173,6 +173,9 @@ describe('emulator add creatives', () => {
 
     const response = addCreatives(id, { selectedCreatives: [video('vid-a')] }, 'k-p');
     expect(response.status).toBe(400);
+    expect(envelopeError(response.json).message).toBe(
+      'Creatives can only be added to track campaigns.',
+    );
   });
 
   it('works through the SDK over listen', async () => {
