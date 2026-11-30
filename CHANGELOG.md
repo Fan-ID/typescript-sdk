@@ -1,5 +1,13 @@
 # soundlink
 
+## 2.19.0
+
+### Minor Changes
+
+- [#72](https://github.com/Fan-ID/typescript-sdk/pull/72) [`84690a3`](https://github.com/Fan-ID/typescript-sdk/commit/84690a32a254bc40e197288fbc21ecd5626a0063) Thanks [@yijencheng](https://github.com/yijencheng)! - Add `GET /v1/campaigns/:id/metrics/breakdown/export` and `GET /v1/campaigns/:id/metrics/engagement/export` to the API emulator. Rows are JSONL, derived from the metrics set with `set_metrics`.
+
+- [#73](https://github.com/Fan-ID/typescript-sdk/pull/73) [`1556d57`](https://github.com/Fan-ID/typescript-sdk/commit/1556d57b40b48a019112fd458816fb4b2346f778) Thanks [@yijencheng](https://github.com/yijencheng)! - Add `campaigns.addCreatives` for `POST /v1/campaigns/:id/creatives`, and the matching route to the API emulator.
+
 ## 2.18.0
 
 ### Minor Changes
