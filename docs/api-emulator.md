@@ -241,6 +241,8 @@ const { data } = await soundlink.metrics.overviewBatch({ campaignIds: [id] });
 
 `PUT /v1/campaigns/:id/auto-renew` is accepted only while the campaign is `active` or `renew_failed`. Setting the stored value again is a no-op success. `POST /v1/campaigns/metrics/overview/batch` returns one overview per ID, in request order. Duplicate IDs are ignored, unknown IDs are omitted, and the request is rejected above 50 IDs. `startDate` and `endDate` are validated as `YYYY-MM-DD`, but the emulator returns lifetime totals either way, the same as the single-campaign overview.
 
+`GET /v1/campaigns/:id` returns `nextRenewalAt` while the campaign is `active` and `autoRenew` is `true`, and `null` otherwise (before activation, with auto-renew off, and after `stop`, `end` or `reject_meta`). It is the cycle start plus `durationDays`. The cycle starts at activation, and again whenever `set_metrics` sends `cycleDay` (the start moves to `cycleDay - 1` days ago). So `nextRenewalAt` is `durationDays - cycleDay + 1` days from the moment you set `cycleDay`, one day more than the days-remaining count the budget increase uses. The emulator does not advance `cycleDay` with the clock, so the value stays fixed until you set `cycleDay` again. The time of day is the activation time, not midnight UTC.
+
 ### Budget increase
 
 `POST /v1/campaigns/:id/budget/increase` follows the Public API modes and rejections, with a simplified model of the amounts:

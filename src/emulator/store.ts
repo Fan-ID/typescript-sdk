@@ -74,6 +74,11 @@ export interface EmulatorCampaignRecord {
    * Set it with the `set_metrics` harness action.
    */
   cycleDay: number;
+  /**
+   * When the current cycle started, or `null` before activation. Set on `activate`
+   * and whenever `set_metrics` sends `cycleDay`, so the cycle end agrees with `cycleDay`.
+   */
+  cycleStartedAt: string | null;
   /** Next-cycle daily budget once a budget change has set one, otherwise `null`. */
   nextCycleDailyBudget: number | null;
   refundedAt: string | null;
@@ -269,6 +274,31 @@ function parseSpotifyIds(spotifyUrl: string): {
   return { trackId: null, playlistId: null };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Start of a cycle that is on `cycleDay` (1-based) at `now`. */
+export function cycleStartFor(cycleDay: number, now: Date = new Date()): string {
+  return new Date(now.getTime() - (cycleDay - 1) * DAY_MS).toISOString();
+}
+
+/**
+ * Cycle end for an active auto-renew campaign, otherwise `null`. Every emulator
+ * campaign is wallet-funded. The end is the cycle start plus `durationDays`, so it
+ * is `durationDays - cycleDay + 1` days away on the day `cycleDay` was set.
+ */
+function computeNextRenewalAt(campaign: EmulatorCampaignRecord): string | null {
+  if (
+    campaign.status !== 'active' ||
+    !campaign.autoRenew ||
+    campaign.cycleStartedAt === null
+  ) {
+    return null;
+  }
+  return new Date(
+    Date.parse(campaign.cycleStartedAt) + campaign.durationDays * DAY_MS,
+  ).toISOString();
+}
+
 function roundMoney(value: number): number {
   return Number(value.toFixed(2));
 }
@@ -338,6 +368,7 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
         committedUsd,
         mediaSpendUsd: 0,
         cycleDay: 1,
+        cycleStartedAt: null,
         nextCycleDailyBudget: null,
         refundedAt: null,
         autoRenew: input.autoRenew,
@@ -470,7 +501,7 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
         updatedAt: campaign.updatedAt,
         strategyType: campaign.strategyType,
         autoRenew: campaign.autoRenew,
-        nextRenewalAt: null,
+        nextRenewalAt: computeNextRenewalAt(campaign),
       };
     },
 
