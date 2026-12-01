@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  BudgetDecreaseMode,
   BudgetIncreaseMode,
   BuiltInStrategyType,
   CreateCampaignRequest,
@@ -11,7 +12,11 @@ import {
   buildEngagementRows,
   parseExportWindow,
 } from './exports.js';
-import { computeCommittedUsd, roundUsd } from './money.js';
+import {
+  computeCommittedUsd,
+  computeRefundGrossFromRawSpend,
+  roundUsd,
+} from './money.js';
 import {
   hashPayload,
   resolveFaultResponses,
@@ -567,6 +572,18 @@ export function dispatch(
     return handleIncreaseBudget(
       store,
       decodeURIComponent(increaseBudgetCampaignId),
+      request,
+    );
+  }
+
+  const decreaseBudgetCampaignId = matchPathGroup(
+    pathname,
+    /^\/v1\/campaigns\/([^/]+)\/budget\/decrease$/,
+  );
+  if (method === 'POST' && decreaseBudgetCampaignId) {
+    return handleDecreaseBudget(
+      store,
+      decodeURIComponent(decreaseBudgetCampaignId),
       request,
     );
   }
@@ -1344,6 +1361,142 @@ function handleIncreaseBudget(
     amount,
     walletBalance: store.getWallet().balance,
     walletNextCycleDailyBudget,
+  };
+  store.setIdempotency(idem.key, { requestHash, status: 200, body: responseBody });
+  return success(200, responseBody);
+}
+
+const DECREASE_MODES: BudgetDecreaseMode[] = ['current_cycle', 'current_and_renewals'];
+
+/** The backend rejects a decrease with this many days left in the cycle, or fewer. */
+const DECREASE_MIN_BLOCKED_REMAINING_DAYS = 3;
+
+type ParsedDecrease =
+  | { ok: true; value: { targetDailyBudget: number; mode: BudgetDecreaseMode } }
+  | { ok: false; message: string };
+
+function parseDecreaseBody(body: unknown): ParsedDecrease {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, message: 'Request body must be a JSON object.' };
+  }
+  const raw = body as Record<string, unknown>;
+
+  const mode = raw.mode ?? 'current_and_renewals';
+  if (
+    typeof mode !== 'string' ||
+    !DECREASE_MODES.includes(mode as BudgetDecreaseMode)
+  ) {
+    return { ok: false, message: 'mode must be current_cycle | current_and_renewals.' };
+  }
+
+  const target = raw.targetDailyBudget;
+  if (typeof target !== 'number' || !Number.isFinite(target) || target <= 0) {
+    return { ok: false, message: 'targetDailyBudget must be a positive number.' };
+  }
+
+  return {
+    ok: true,
+    value: { targetDailyBudget: target, mode: mode as BudgetDecreaseMode },
+  };
+}
+
+/**
+ * `POST /v1/campaigns/:id/budget/decrease`.
+ *
+ * Follows the backend rules: an `active` wallet campaign, a target below the
+ * current daily budget, and more than 3 days left in the cycle. The backend
+ * accepts the request and refunds later. The emulator applies it at once: the
+ * wallet is credited with the unspent gross budget minus `target × days left`
+ * (never below 0), the committed budget shrinks by that refund, and
+ * `dailyBudget` becomes the target. `current_and_renewals` also sets the
+ * next-cycle daily budget to the target and reports it. `current_cycle` leaves
+ * `walletNextCycleDailyBudget` out of the response, as the backend does. The
+ * minimum target the backend derives from the campaign's ad sets is not modeled.
+ */
+function handleDecreaseBudget(
+  store: EmulatorStore,
+  campaignId: string,
+  request: EmulatorRequest,
+): EmulatorResponse {
+  const idem = readIdempotencyKey(request.headers);
+  if ('status' in idem) {
+    return idem;
+  }
+
+  const parsed = parseDecreaseBody(request.body);
+  if (!parsed.ok) {
+    return failure(400, 'invalid_request', parsed.message);
+  }
+  const { targetDailyBudget, mode } = parsed.value;
+
+  const campaign = store.getCampaign(campaignId);
+  if (!campaign) {
+    return failure(404, 'campaign_not_found', 'Campaign not found.');
+  }
+
+  const requestHash = hashPayload({ campaignId, targetDailyBudget, mode });
+  const existing = store.getIdempotency(idem.key);
+  if (existing) {
+    if (existing.requestHash !== requestHash) {
+      return failure(
+        409,
+        'idempotency_key_conflict',
+        'This Idempotency-Key was already used with a different request body.',
+      );
+    }
+    return success(existing.status, existing.body);
+  }
+
+  if (campaign.status !== 'active') {
+    return failure(
+      400,
+      'invalid_request',
+      `Cannot decrease budget for campaign in status "${campaign.status}".`,
+    );
+  }
+  if (targetDailyBudget >= campaign.dailyBudget) {
+    return failure(
+      400,
+      'invalid_request',
+      'targetDailyBudget must be lower than the current daily budget for a decrease.',
+    );
+  }
+  const remainingDays = remainingCycleDays(campaign);
+  if (remainingDays <= DECREASE_MIN_BLOCKED_REMAINING_DAYS) {
+    return failure(
+      400,
+      'invalid_request',
+      `Campaign ${campaignId} is ending within ${String(DECREASE_MIN_BLOCKED_REMAINING_DAYS)} days; the budget can only be lowered with more days remaining.`,
+    );
+  }
+
+  const unspentGross = computeRefundGrossFromRawSpend(
+    campaign.mediaSpendUsd,
+    campaign.committedUsd,
+    store.feeRate,
+  );
+  const refund = Math.max(
+    0,
+    roundUsd(unspentGross - targetDailyBudget * remainingDays),
+  );
+  if (refund > 0) {
+    store.creditWallet(refund);
+    campaign.committedUsd = roundUsd(campaign.committedUsd - refund);
+  }
+  campaign.dailyBudget = targetDailyBudget;
+  if (mode === 'current_and_renewals') {
+    campaign.nextCycleDailyBudget = targetDailyBudget;
+  }
+  store.updateCampaign(campaign);
+
+  const responseBody = {
+    campaignId: campaign.campaignId,
+    mode,
+    targetDailyBudget,
+    accepted: true,
+    ...(mode === 'current_and_renewals'
+      ? { walletNextCycleDailyBudget: targetDailyBudget }
+      : {}),
   };
   store.setIdempotency(idem.key, { requestHash, status: 200, body: responseBody });
   return success(200, responseBody);
