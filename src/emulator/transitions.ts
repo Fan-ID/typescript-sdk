@@ -1,5 +1,6 @@
 import { computeRefundGrossFromRawSpend } from './money.js';
 import {
+  cycleStartFor,
   defaultActivatedOverview,
   seedOverview,
   type EmulatorCampaignRecord,
@@ -72,6 +73,7 @@ export function applyTransition(
         );
       }
       campaign.status = 'active';
+      campaign.cycleStartedAt = cycleStartFor(campaign.cycleDay);
       // Keep metrics already set with set_metrics while the campaign was creating.
       if (!campaign.overview) {
         seedOverview(campaign);
@@ -202,6 +204,7 @@ export function applyTransition(
       }
       if (cycleDay !== undefined) {
         campaign.cycleDay = cycleDay;
+        campaign.cycleStartedAt = cycleStartFor(cycleDay);
       }
       if (listeners !== undefined || streams !== undefined) {
         const overview = campaign.overview ?? defaultActivatedOverview();
