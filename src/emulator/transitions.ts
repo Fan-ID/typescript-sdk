@@ -321,7 +321,11 @@ export function applyPublicStop(
     return { status: campaign.status, releasedKey: false };
   }
 
-  if (campaign.status !== 'active' && campaign.status !== 'inactive') {
+  if (
+    campaign.status !== 'active' &&
+    campaign.status !== 'inactive' &&
+    campaign.status !== 'renew_failed'
+  ) {
     return { status: campaign.status, releasedKey: true };
   }
 

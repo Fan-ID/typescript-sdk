@@ -355,6 +355,39 @@ describe('emulator renew transition', () => {
     expect(walletBalance() - before).toBe(30);
   });
 
+  it('stops a renew_failed campaign and refunds the unspent part once', () => {
+    makeEmulator(100);
+    const campaignId = createActive(true, 'renew-failed-stop');
+    emu.transition(campaignId, 'set_spend', 40);
+    expect(renew(campaignId).status).toBe(200);
+    expect(detailOf(campaignId).status).toBe('renew_failed');
+    const before = walletBalance();
+
+    const stop = (key: string) =>
+      emu.dispatch({
+        method: 'POST',
+        path: `/v1/campaigns/${campaignId}/stop`,
+        headers: authHeaders(key),
+      });
+
+    const first = stop('renew-failed-stop-1');
+    expect(first.status).toBe(200);
+    expect(envelopeData(first.json)).toMatchObject({ campaignId, status: 'stopped' });
+    expect(detailOf(campaignId).status).toBe('stopped');
+    expect(walletBalance() - before).toBe(30);
+
+    const second = stop('renew-failed-stop-2');
+    expect(second.status).toBe(200);
+    expect(envelopeData(second.json)).toMatchObject({ status: 'stopped' });
+    expect(walletBalance() - before).toBe(30);
+
+    const renewed = renew(campaignId);
+    expect(renewed.status).toBe(400);
+    expect(envelopeError(renewed.json).message).toBe(
+      'Cannot renew campaign in status "stopped".',
+    );
+  });
+
   it('rejects renew for a status other than active or renew_failed', () => {
     const creating = create(true, 'renew-creating');
     const inactive = createActive(true, 'renew-inactive');
