@@ -1,4 +1,8 @@
-import { computeRefundGrossFromRawSpend } from './money.js';
+import {
+  computeCommittedUsd,
+  computeRefundGrossFromRawSpend,
+  roundUsd,
+} from './money.js';
 import {
   cycleStartFor,
   defaultActivatedOverview,
@@ -32,6 +36,12 @@ export interface TransitionResult {
   status: EmulatorCampaignRecord['status'];
   mediaSpendUsd: number;
   refundedAt: string | null;
+}
+
+function endAndRefund(store: EmulatorStore, campaign: EmulatorCampaignRecord): void {
+  campaign.status = 'ended';
+  applyRefundIfNeeded(store, campaign);
+  store.updateCampaign(campaign);
 }
 
 function applyRefundIfNeeded(
@@ -232,8 +242,44 @@ export function applyTransition(
           `Cannot end campaign in status "${campaign.status}".`,
         );
       }
-      campaign.status = 'ended';
-      applyRefundIfNeeded(store, campaign);
+      endAndRefund(store, campaign);
+      break;
+    }
+    case 'renew': {
+      // The harness decides when the cycle ends, so cycleDay is not checked.
+      if (campaign.status !== 'active' && campaign.status !== 'renew_failed') {
+        throw new TransitionError(
+          400,
+          'invalid_request',
+          `Cannot renew campaign in status "${campaign.status}".`,
+        );
+      }
+      if (!campaign.autoRenew) {
+        endAndRefund(store, campaign);
+        break;
+      }
+
+      const nextDailyBudget = campaign.nextCycleDailyBudget ?? campaign.dailyBudget;
+      const charge = computeCommittedUsd(nextDailyBudget, campaign.durationDays);
+      if (store.getWallet().available < charge) {
+        campaign.status = 'renew_failed';
+        store.updateCampaign(campaign);
+        break;
+      }
+
+      // No refund of the cycle that just ended. Unspent stays out of the wallet.
+      // Whether the Public API credits it is unconfirmed, so keep this easy to change.
+      store.debitWallet(charge);
+      campaign.priorCyclesMediaSpendUsd = roundUsd(
+        campaign.priorCyclesMediaSpendUsd + campaign.mediaSpendUsd,
+      );
+      campaign.mediaSpendUsd = 0;
+      campaign.status = 'active';
+      campaign.dailyBudget = nextDailyBudget;
+      campaign.nextCycleDailyBudget = null;
+      campaign.cycleDay = 1;
+      campaign.cycleStartedAt = cycleStartFor(1);
+      campaign.committedUsd = charge;
       store.updateCampaign(campaign);
       break;
     }
@@ -275,7 +321,11 @@ export function applyPublicStop(
     return { status: campaign.status, releasedKey: false };
   }
 
-  if (campaign.status !== 'active' && campaign.status !== 'inactive') {
+  if (
+    campaign.status !== 'active' &&
+    campaign.status !== 'inactive' &&
+    campaign.status !== 'renew_failed'
+  ) {
     return { status: campaign.status, releasedKey: true };
   }
 
