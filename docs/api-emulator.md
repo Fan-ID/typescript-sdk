@@ -265,6 +265,25 @@ const { data } = await soundlink.campaigns.increaseBudget(
 
 Because the committed budget grows with the top-up, stopping the campaign refunds the unspent part of it.
 
+### Budget decrease
+
+`POST /v1/campaigns/:id/budget/decrease` takes `{ targetDailyBudget, mode }`. It needs an `Idempotency-Key`: a replay returns the stored response, and the same key with a different body or mode returns `409 idempotency_key_conflict`. `mode` is `current_cycle` or `current_and_renewals` (the default). `next_renewal` is not supported for a decrease.
+
+- **Rejected with `400 invalid_request`:** a body that is not an object, a missing or non-positive `targetDailyBudget`, an unknown `mode`, a campaign that is not `active`, a target that is not below the current `dailyBudget`, and a cycle with 3 days or fewer left (`durationDays - cycleDay`, as for the increase). An unknown campaign returns `404 campaign_not_found`.
+- **Wallet:** the unspent gross budget minus `target × days left` goes back to the wallet, never less than 0. The committed budget shrinks by the same amount, so a later `stop` refunds only what is still unspent. The backend accepts the request and refunds later. The emulator credits the wallet at once.
+- **Campaign:** `dailyBudget` becomes the target for both modes. `current_and_renewals` also sets the next-cycle daily budget to the target and returns it as `walletNextCycleDailyBudget`. `current_cycle` leaves that field out of the response.
+- **Not modeled:** the minimum target the backend derives from the campaign's ad sets.
+
+```ts
+await emu.transition(id, 'set_metrics', 20, undefined, { cycleDay: 3 });
+const { data } = await soundlink.campaigns.decreaseBudget(
+  id,
+  { targetDailyBudget: 6, mode: 'current_and_renewals' },
+  { idempotencyKey: 'lower-1' },
+);
+// data.accepted === true, data.walletNextCycleDailyBudget === 6
+```
+
 ### Add creatives
 
 `POST /v1/campaigns/:id/creatives` appends 1 to 5 `selectedCreatives` to an `active` track campaign and returns `202 { campaignId, status: 'adding_creatives', videoCount }`. It needs an `Idempotency-Key`. A replay returns the stored response, and the same key with a different body returns `409 idempotency_key_conflict`.
@@ -345,5 +364,5 @@ Stop Idempotency-Key hashes `{ campaignId }` only. Stopping while `creating` rel
 - `reject_meta` does not refund; public `stop` / harness `end` do.
 - Create `402` releases the key (unlike some budget-increase replay paths). Retry with a new key anyway.
 - Genre, Spotify URL shape, and `strategyType` are not validated, so a value production would reject with `422` can return `201` here.
-- Only a subset of `/v1` is implemented (ping, wallet, strategies, campaigns create/get/list/stop/add creatives, metrics overview/creatives/creatives batch/breakdown export/engagement export, pixels list/save/delete/test-events).
+- Only a subset of `/v1` is implemented (ping, wallet, strategies, campaigns create/get/list/stop/add creatives/budget increase/budget decrease, metrics overview/creatives/creatives batch/breakdown export/engagement export, pixels list/save/delete/test-events).
 - Pixel test-events do not call Meta. A saved pixel returns `200` with `status: "sent"`. Send health stays `ok`. `meta_pixel_conflict` and `pixel_in_use` are not returned: one organization, and soundlinks are not stored. Custom pixels are enabled.
