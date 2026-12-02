@@ -112,6 +112,7 @@ Limits: bind is always `127.0.0.1` (not reachable from other machines / default 
 | Create     | `POST /v1/campaigns` — debits `dailyBudget × durationDays`, status `creating` |
 | Activate   | harness `activate` → `active` + seeded metrics                                |
 | Spend      | harness `set_spend` with `{ mediaSpendUsd }` (0 … committed)                  |
+| Renew      | harness `renew` — charge the next cycle, or end when auto-renew is off        |
 | Stop / end | public `stop` or harness `end` → refunds unspent gross                        |
 
 Wallet after settle: `reserved === 0`, `available === balance`.
@@ -120,17 +121,18 @@ Wallet after settle: `reserved === 0`, `available === balance`.
 
 No auth. Prefer `emu.transition` / `emu.setWallet` / `emu.reset` / `emu.failNext` in-process when you own the Node process.
 
-| Action                    | Effect                                                  |
-| ------------------------- | ------------------------------------------------------- |
-| `activate`                | `creating` → `active`; seeds overview listeners         |
-| `reject_meta`             | → `inactive` **without** refund                         |
-| `set_spend`               | sets media spend (before refund)                        |
-| `set_metrics`             | sets spend, listeners, streams or cycleDay              |
-| `end`                     | → `ended` + refund                                      |
-| `disapprove_creatives`    | creatives children report `delivery_state: disapproved` |
-| `POST /__emulator/wallet` | `{ balance }` — top-up without clearing campaigns       |
-| `POST /__emulator/reset`  | wipe campaigns, idempotency, restore initial balance    |
-| `POST /__emulator/fault`  | fail the next authenticated `/v1` calls                 |
+| Action                    | Effect                                                   |
+| ------------------------- | -------------------------------------------------------- |
+| `activate`                | `creating` → `active`; seeds overview listeners          |
+| `reject_meta`             | → `inactive` **without** refund                          |
+| `set_spend`               | sets media spend (before refund)                         |
+| `set_metrics`             | sets spend, listeners, streams or cycleDay               |
+| `end`                     | → `ended` + refund                                       |
+| `renew`                   | next cycle, `renew_failed`, or `ended` if auto-renew off |
+| `disapprove_creatives`    | creatives children report `delivery_state: disapproved`  |
+| `POST /__emulator/wallet` | `{ balance }` — top-up without clearing campaigns        |
+| `POST /__emulator/reset`  | wipe campaigns, idempotency, restore initial balance     |
+| `POST /__emulator/fault`  | fail the next authenticated `/v1` calls                  |
 
 ```http
 POST /__emulator/campaigns/{campaignId}/transition
@@ -241,7 +243,7 @@ const { data } = await soundlink.metrics.overviewBatch({ campaignIds: [id] });
 
 `PUT /v1/campaigns/:id/auto-renew` is accepted only while the campaign is `active` or `renew_failed`. Setting the stored value again is a no-op success. `POST /v1/campaigns/metrics/overview/batch` returns one overview per ID, in request order. Duplicate IDs are ignored, unknown IDs are omitted, and the request is rejected above 50 IDs. `startDate` and `endDate` are validated as `YYYY-MM-DD`, but the emulator returns lifetime totals either way, the same as the single-campaign overview.
 
-`GET /v1/campaigns/:id` returns `nextRenewalAt` while the campaign is `active` and `autoRenew` is `true`, and `null` otherwise (before activation, with auto-renew off, and after `stop`, `end` or `reject_meta`). It is the cycle start plus `durationDays`. The cycle starts at activation, and again whenever `set_metrics` sends `cycleDay` (the start moves to `cycleDay - 1` days ago). So `nextRenewalAt` is `durationDays - cycleDay + 1` days from the moment you set `cycleDay`, one day more than the days-remaining count the budget increase uses. The emulator does not advance `cycleDay` with the clock, so the value stays fixed until you set `cycleDay` again. The time of day is the activation time, not midnight UTC.
+`GET /v1/campaigns/:id` returns `nextRenewalAt` while the campaign is `active` and `autoRenew` is `true`, and `null` otherwise (before activation, with auto-renew off, while `renew_failed`, and after `stop`, `end` or `reject_meta`). It is the cycle start plus `durationDays`. The cycle starts at activation, whenever `set_metrics` sends `cycleDay` (the start moves to `cycleDay - 1` days ago), and again when `renew` starts a new cycle (the start moves to now). So `nextRenewalAt` is `durationDays - cycleDay + 1` days from the moment you set `cycleDay`, one day more than the days-remaining count the budget increase uses. The emulator does not advance `cycleDay` with the clock, so the value stays fixed until you set `cycleDay` or call `renew`. The time of day is the cycle start, not midnight UTC.
 
 ### Budget increase
 
@@ -282,6 +284,46 @@ const { data } = await soundlink.campaigns.decreaseBudget(
   { idempotencyKey: 'lower-1' },
 );
 // data.accepted === true, data.walletNextCycleDailyBudget === 6
+```
+
+### Renew
+
+`renew` is a harness action. Call it with `emu.transition(id, 'renew')` or `POST /__emulator/campaigns/:id/transition` and `{ "action": "renew" }`. The emulator does not end a cycle on the clock, so the test decides when. `renew` works at any `cycleDay`.
+
+A wallet campaign with auto-renew on is charged for the next cycle up front. The charge is the next-cycle daily budget, when a budget increase or decrease has set one, otherwise the current `dailyBudget`, multiplied by `durationDays`. That is the same amount `POST /v1/campaigns` would commit for a new campaign at that daily budget.
+
+On success:
+
+- Status stays `active`.
+- `dailyBudget` becomes that next-cycle daily budget, and the stored next-cycle budget is cleared.
+- `cycleDay` resets to `1` and the cycle start moves to now, so `nextRenewalAt` is now plus `durationDays`.
+- `totalBudget` becomes the new cycle's charge.
+- The wallet is debited by that charge exactly once for this call.
+
+Calling `renew` again while the campaign is still `active` starts another cycle and charges again. Each call is a harness step, not a replay of the same renewal.
+
+Spend from the cycle that ended stays in the overview, the batch overview, creative totals, and export totals, so those totals do not decrease. Exports are still built from the current `cycleDay`, so after `renew` they cover the new cycle only and the kept total is split across that cycle's days. The harness response's `mediaSpendUsd` is the new cycle (0 just after `renew`). Later `set_spend` and `set_metrics` set this cycle's spend, from 0 through the new `totalBudget`, and the overview adds it to the earlier total.
+
+Unspent budget from the cycle that ended is not credited to the wallet when renewal succeeds. Whether the Public API refunds it is unconfirmed, so that credit is not modeled. The spot to change is the success path of `renew`, which debits the new cycle and does not credit the old one.
+
+When the wallet cannot cover the charge, status becomes `renew_failed`. Nothing is debited, `dailyBudget` and `cycleDay` stay as they were, and the campaign stops taking spend (`set_spend` and `set_metrics` are rejected). `nextRenewalAt` is null until the campaign is `active` again. Top up with `emu.setWallet` or `POST /__emulator/wallet`, then call `renew` again. The retry checks the wallet and, when it can pay, applies the success case and charges once. Another `renew` while the wallet is still short leaves `renew_failed` and does not charge.
+
+When auto-renew is off, `renew` ends the campaign (`ended`) and refunds the unspent part of the current cycle, the same refund as harness `end`. That includes a `renew_failed` campaign after auto-renew is turned off.
+
+`renew` on any other status (`creating`, `inactive`, `ended`, `stopped`, and the rest) returns `400 invalid_request`. An unknown campaign returns `404 campaign_not_found` and does not change the wallet.
+
+Not modeled:
+
+- The transient status `renewing`. `renew` returns `active` or `renew_failed` directly.
+- `renew_awaiting_charge`, and refilling the wallet from a card. The emulator has no card auto-recharge, so a short wallet goes straight to `renew_failed` until the test tops it up.
+- A refund of the previous cycle's unspent budget when renewal succeeds. Not modeled / unconfirmed.
+
+```ts
+await emu.transition(id, 'set_metrics', 40, undefined, { cycleDay: 7 });
+await emu.transition(id, 'renew');
+// status is still active, cycleDay is 1, nextRenewalAt moved forward
+// the wallet was debited dailyBudget × durationDays
+// overview spend_media is still 40
 ```
 
 ### Add creatives
@@ -350,6 +392,7 @@ const emu = createApiEmulator({
 | Wallet too low on create            | `402 insufficient_credit`      |
 | Bad `full_control` creative         | `400 invalid_request`          |
 | Auto-renew on a non-active campaign | `400 invalid_request`          |
+| Renew on a status that cannot renew | `400 invalid_request`          |
 | Batch overview over 50 IDs          | `400 invalid_request`          |
 | Export date range over 90 days      | `400 invalid_query_parameter`  |
 | Export `endDate` before `startDate` | `400 invalid_date_range`       |

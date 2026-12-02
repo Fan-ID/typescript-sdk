@@ -19,6 +19,7 @@ export type EmulatorTransitionAction =
   | 'set_spend'
   | 'set_metrics'
   | 'end'
+  | 'renew'
   | 'disapprove_creatives';
 
 export type EmulatorFault = 'timeout' | 'conflict' | 'server_error';
@@ -68,7 +69,13 @@ export interface EmulatorCampaignRecord {
   dailyBudget: number;
   durationDays: number;
   committedUsd: number;
+  /** Media spend of the current cycle. Bounds and refunds use this, not earlier cycles. */
   mediaSpendUsd: number;
+  /**
+   * Media spend from completed cycles. Overview and export totals add this to
+   * `mediaSpendUsd`, so a renewal does not reduce them.
+   */
+  priorCyclesMediaSpendUsd: number;
   /**
    * Day of the current cycle, 1-based. Days remaining are `durationDays - cycleDay`.
    * Set it with the `set_metrics` harness action.
@@ -367,6 +374,7 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
         durationDays: input.durationDays,
         committedUsd,
         mediaSpendUsd: 0,
+        priorCyclesMediaSpendUsd: 0,
         cycleDay: 1,
         cycleStartedAt: null,
         nextCycleDailyBudget: null,
@@ -507,7 +515,9 @@ export function createEmulatorStore(options: EmulatorStoreOptions): EmulatorStor
 
     buildOverview(campaign) {
       const base = campaign.overview ?? emptyOverview();
-      const spendMedia = campaign.mediaSpendUsd;
+      const spendMedia = roundMoney(
+        campaign.priorCyclesMediaSpendUsd + campaign.mediaSpendUsd,
+      );
       const rate = store.feeRate;
       const fees =
         rate > 0 && spendMedia > 0

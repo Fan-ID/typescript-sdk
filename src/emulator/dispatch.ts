@@ -172,6 +172,7 @@ function isTransitionAction(value: unknown): value is EmulatorTransitionAction {
     value === 'set_spend' ||
     value === 'set_metrics' ||
     value === 'end' ||
+    value === 'renew' ||
     value === 'disapprove_creatives'
   );
 }
@@ -1575,7 +1576,7 @@ function dispatchHarness(
       return failure(
         400,
         'invalid_request',
-        'action must be activate | reject_meta | set_spend | set_metrics | end | disapprove_creatives.',
+        'action must be activate | reject_meta | set_spend | set_metrics | end | renew | disapprove_creatives.',
       );
     }
 
