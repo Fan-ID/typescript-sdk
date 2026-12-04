@@ -254,6 +254,7 @@ const { data } = await soundlink.metrics.overviewBatch({ campaignIds: [id] });
 - **`next_renewal`** is not affected by the days-remaining rule and never debits the wallet. `amount: 0` needs `targetDailyBudget`. Without a target, the next-cycle daily budget grows by `amount / durationDays`.
 - `current_and_renewals` also sets the next-cycle daily budget to the new `dailyBudget`, or to `targetDailyBudget` when you send one. `walletNextCycleDailyBudget` in the response reports it, and is `null` for `current_cycle`.
 - Only `active` campaigns can be topped up.
+- **Not modeled:** the backend's minimum of $1 per remaining day for a current-cycle top-up. The backend also measures time left to the exact cycle end, so its daily-budget change on the second-to-last day can be smaller than the emulator's `amount / 1`.
 
 ```ts
 await emu.transition(id, 'set_metrics', undefined, undefined, { cycleDay: 4 });
