@@ -1394,6 +1394,56 @@ describe('Campaign batch and retention-weekly', () => {
     });
   });
 
+  it('batches campaign tiers', async () => {
+    const response = await soundlink.campaigns.tiers.batch({
+      campaignIds: ['camp_a', 'camp_b'],
+    });
+
+    expect(response).toMatchObject({
+      error: null,
+      data: {
+        items: [
+          { campaignId: 'camp_a', tiers: [{ tierId: 1 }] },
+          { campaignId: 'camp_b', tiers: [{ tierId: 1 }] },
+        ],
+      },
+    });
+  });
+
+  it('streams campaign breakdown batch export', async () => {
+    const response = await soundlink.metrics.breakdown.exportBatch({
+      campaignIds: ['camp_a', 'camp_b'],
+      startDate: '2026-08-01',
+      endDate: '2026-08-31',
+    });
+
+    expect(response.error).toBeNull();
+    const rows: unknown[] = [];
+    if (response.data) {
+      for await (const row of response.data) {
+        rows.push(row);
+      }
+    }
+    expect(rows).toEqual([
+      { provider: 'soundlink', campaign_id: 'camp_a', country_code: 'US' },
+      { provider: 'soundlink', campaign_id: 'camp_b', country_code: 'US' },
+    ]);
+  });
+
+  it('collects campaign engagement batch export', async () => {
+    const response = await soundlink.metrics.engagement.exportBatch.collect({
+      campaignIds: ['camp_a'],
+    });
+
+    expect(response.error).toBeNull();
+    expect(response.data?.rowCount).toBe(1);
+    expect(response.data?.rows[0]).toMatchObject({
+      campaign_id: 'camp_a',
+      engagement_context: 'catalog',
+      streams: 89,
+    });
+  });
+
   it('fetches campaign retention-weekly', async () => {
     const response = await soundlink.metrics.retentionWeekly('camp_abc123');
 

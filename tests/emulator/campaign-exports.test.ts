@@ -468,6 +468,55 @@ describe('emulator campaign exports', () => {
     });
   });
 
+  describe('batch exports', () => {
+    function post(path: string, body: unknown): EmulatorResponse {
+      return emu.dispatch({
+        method: 'POST',
+        path,
+        headers: authHeaders(),
+        body,
+      });
+    }
+
+    it('streams breakdown rows for known campaigns and skips unknown ids', () => {
+      const first = createActive();
+      const second = createActive();
+      const response = post('/v1/campaigns/metrics/breakdown/export/batch', {
+        campaignIds: [first, 'cmp_missing', second, first],
+        startDate: isoDay(-2),
+        endDate: isoDay(),
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.headers?.['X-Row-Count']).toBe(
+        String(
+          breakdown(first, `?startDate=${isoDay(-2)}&endDate=${isoDay()}`).length +
+            breakdown(second, `?startDate=${isoDay(-2)}&endDate=${isoDay()}`).length,
+        ),
+      );
+      const rows = parseNdjsonText<BreakdownRow>(response.text ?? '');
+      expect(rows.map((row) => row.campaign_id)).toEqual(
+        expect.arrayContaining([first, second]),
+      );
+      expect(rows.some((row) => row.campaign_id === 'cmp_missing')).toBe(false);
+    });
+
+    it('streams the same engagement rows as the unfiltered per-id export', () => {
+      const id = createActive();
+      const query = `?startDate=${isoDay(-2)}&endDate=${isoDay()}`;
+      const response = post('/v1/campaigns/metrics/engagement/export/batch', {
+        campaignIds: [id],
+        startDate: isoDay(-2),
+        endDate: isoDay(),
+      });
+
+      expect(response.status).toBe(200);
+      expect(parseNdjsonText<EngagementRow>(response.text ?? '')).toEqual(
+        engagement(id, query),
+      );
+    });
+  });
+
   describe('Content-Disposition', () => {
     it('names the breakdown file after the campaign and resolved window', () => {
       const id = createActive();

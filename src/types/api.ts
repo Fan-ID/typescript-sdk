@@ -668,6 +668,20 @@ export interface CampaignTiersData {
   tiers: CampaignTier[];
 }
 
+/** Body for campaign metrics batch JSONL exports (max 50 IDs). */
+export interface CampaignMetricsBatchExportRequest extends DateRangeParams {
+  campaignIds: string[];
+}
+
+export interface CampaignTiersBatchItem extends CampaignTiersData {
+  campaignId: string;
+}
+
+/** `data` for `POST /v1/campaigns/tiers/batch`. */
+export interface CampaignTiersBatch {
+  items: CampaignTiersBatchItem[];
+}
+
 export interface TierStatusUpdateItem {
   /**
    * Targeting tier id — same value as `tierId` returned by

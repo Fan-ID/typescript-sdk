@@ -20,9 +20,11 @@ import type {
   CampaignDetail,
   CampaignListData,
   CampaignListParams,
+  CampaignMetricsBatchExportRequest,
   CampaignMetricsOverviewBatch,
   CampaignMetricsOverviewBatchRequest,
   CampaignStopData,
+  CampaignTiersBatch,
   CampaignTiersData,
   CohortRetentionDailyRow,
   CohortRetentionListData,
@@ -343,6 +345,19 @@ export class PixelsResource {
 /** Campaign tiers (`/v1/campaigns/{id}/tiers`). Wallet only (`generation: 3`). */
 export class CampaignTiersResource {
   constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Tier allocation for up to 50 wallet campaigns.
+   *
+   * Maps to `POST /v1/campaigns/tiers/batch`. Requires `campaigns:read`.
+   * Unknown, unauthorized, and non-wallet IDs are omitted from `data.items`.
+   */
+  batch(body: { campaignIds: string[] }): Promise<ApiResponse<CampaignTiersBatch>> {
+    return this.http.post<CampaignTiersBatch>({
+      path: '/campaigns/tiers/batch',
+      body,
+    });
+  }
 
   /**
    * Get current tier allocation for a wallet campaign.
@@ -1137,6 +1152,18 @@ export class BreakdownMetricsResource {
    */
   readonly export: ExportResource<BreakdownRow, BreakdownExportParams>;
 
+  /**
+   * Country breakdown JSONL for up to 50 campaigns.
+   *
+   * Maps to `POST /v1/campaigns/metrics/breakdown/export/batch`.
+   * Requires `metrics:read`. Uses a 120s timeout.
+   * Unauthorized or unknown IDs are omitted (no error).
+   */
+  readonly exportBatch: BatchExportResource<
+    BreakdownRow,
+    CampaignMetricsBatchExportRequest
+  >;
+
   constructor(private readonly http: HttpClient) {
     this.export = createExportResource<BreakdownRow, BreakdownExportParams>(
       http,
@@ -1146,6 +1173,10 @@ export class BreakdownMetricsResource {
         startDate: params.startDate,
         endDate: params.endDate,
       }),
+    );
+    this.exportBatch = createBatchExportResource(
+      http,
+      '/campaigns/metrics/breakdown/export/batch',
     );
   }
 
@@ -1179,7 +1210,7 @@ export class BreakdownMetricsResource {
 /**
  * Per-track engagement metrics (`campaign_engagement_daily` schema).
  *
- * Access via `soundlink.metrics.engagement`. Only JSONL export is shipped.
+ * Access via `soundlink.metrics.engagement`. JSONL export only (no paginated list).
  */
 export class EngagementMetricsResource {
   /**
@@ -1188,6 +1219,18 @@ export class EngagementMetricsResource {
    * Maps to `GET /v1/campaigns/{campaignId}/metrics/engagement/export`.
    */
   readonly export: ExportResource<EngagementRow, EngagementExportParams>;
+
+  /**
+   * Engagement JSONL for up to 50 campaigns.
+   *
+   * Maps to `POST /v1/campaigns/metrics/engagement/export/batch`.
+   * Requires `metrics:read`. Uses a 120s timeout.
+   * Returns both `catalog` and `playlist` rows. Unauthorized or unknown IDs are omitted.
+   */
+  readonly exportBatch: BatchExportResource<
+    EngagementRow,
+    CampaignMetricsBatchExportRequest
+  >;
 
   constructor(private readonly http: HttpClient) {
     this.export = createExportResource<EngagementRow, EngagementExportParams>(
@@ -1199,6 +1242,10 @@ export class EngagementMetricsResource {
         endDate: params.endDate,
         engagementContext: params.engagementContext,
       }),
+    );
+    this.exportBatch = createBatchExportResource(
+      http,
+      '/campaigns/metrics/engagement/export/batch',
     );
   }
 }
