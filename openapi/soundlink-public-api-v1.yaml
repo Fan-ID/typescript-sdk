@@ -1010,6 +1010,9 @@ paths:
         - `current_and_renewals` — applies to the current cycle and future renewals
 
         Debits the organization wallet when the current cycle is increased.
+        `current_cycle` and `current_and_renewals` require at least 24 hours
+        left in the current cycle (`invalid_request` otherwise); `next_renewal`
+        is always allowed.
 
         **Auth:** Accepts API key or OAuth Bearer (`campaigns:write`).
       tags: [Campaigns]
@@ -1086,7 +1089,7 @@ paths:
           minimum gross (`minLowerDailyBudgetGrossCurrent`, or the max of
           current and next when `mode` is `current_and_renewals`) and lower
           than the current daily budget
-        - more than 3 days must remain in the current cycle
+        - at least 24 hours must remain in the current cycle
 
         **Auth:** Accepts API key or OAuth Bearer (`campaigns:write`).
       tags: [Campaigns]
@@ -4669,7 +4672,10 @@ components:
           description: |
             Wallet debit / top-up amount in USD. Must be positive, except
             `mode: next_renewal` with `targetDailyBudget` where `amount` may
-            be `0`.
+            be `0`. For `mode: next_renewal` without `targetDailyBudget`, the
+            amount is spread over the next cycle (`campaignDuration` days) and
+            added to the next-cycle daily budget; it must be at least
+            $1/day.
         mode:
           $ref: '#/components/schemas/BudgetIncreaseMode'
         targetDailyBudget:

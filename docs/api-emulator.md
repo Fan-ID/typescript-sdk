@@ -250,10 +250,11 @@ const { data } = await soundlink.metrics.overviewBatch({ campaignIds: [id] });
 `POST /v1/campaigns/:id/budget/increase` follows the Public API modes and rejections, with a simplified model of the amounts:
 
 - **Days remaining** are `durationDays - cycleDay`. Set `cycleDay` with `set_metrics`.
-- **`current_cycle` and `current_and_renewals`** are rejected with `400 invalid_request` when 2 days or fewer remain, as the backend does. Otherwise they debit the wallet by `amount`, add `amount` to the committed budget, and raise `dailyBudget` by `amount / remainingDays`. A wallet that cannot cover `amount` returns `402 insufficient_credit` and stores no key.
+- **`current_cycle` and `current_and_renewals`** are rejected with `400 invalid_request` on the last cycle day (0 days remaining), the emulator's version of the backend's "less than 24 hours left" rule. Otherwise they debit the wallet by `amount`, add `amount` to the committed budget, and raise `dailyBudget` by `amount / remainingDays`. A wallet that cannot cover `amount` returns `402 insufficient_credit` and stores no key.
 - **`next_renewal`** is not affected by the days-remaining rule and never debits the wallet. `amount: 0` needs `targetDailyBudget`. Without a target, the next-cycle daily budget grows by `amount / durationDays`.
 - `current_and_renewals` also sets the next-cycle daily budget to the new `dailyBudget`, or to `targetDailyBudget` when you send one. `walletNextCycleDailyBudget` in the response reports it, and is `null` for `current_cycle`.
 - Only `active` campaigns can be topped up.
+- **Not modeled:** the backend's minimum of $1 per remaining day for a current-cycle top-up. The backend also measures time left to the exact cycle end, so its daily-budget change on the second-to-last day can be smaller than the emulator's `amount / 1`.
 
 ```ts
 await emu.transition(id, 'set_metrics', undefined, undefined, { cycleDay: 4 });
@@ -271,7 +272,7 @@ Because the committed budget grows with the top-up, stopping the campaign refund
 
 `POST /v1/campaigns/:id/budget/decrease` takes `{ targetDailyBudget, mode }`. It needs an `Idempotency-Key`: a replay returns the stored response, and the same key with a different body or mode returns `409 idempotency_key_conflict`. `mode` is `current_cycle` or `current_and_renewals` (the default). `next_renewal` is not supported for a decrease.
 
-- **Rejected with `400 invalid_request`:** a body that is not an object, a missing or non-positive `targetDailyBudget`, an unknown `mode`, a campaign that is not `active`, a target that is not below the current `dailyBudget`, and a cycle with 3 days or fewer left (`durationDays - cycleDay`, as for the increase). An unknown campaign returns `404 campaign_not_found`.
+- **Rejected with `400 invalid_request`:** a body that is not an object, a missing or non-positive `targetDailyBudget`, an unknown `mode`, a campaign that is not `active`, a target that is not below the current `dailyBudget`, and the last cycle day (0 days left, `durationDays - cycleDay`, as for the increase). An unknown campaign returns `404 campaign_not_found`.
 - **Wallet:** the unspent gross budget minus `target × days left` goes back to the wallet, never less than 0. The committed budget shrinks by the same amount, so a later `stop` refunds only what is still unspent. The backend accepts the request and refunds later. The emulator credits the wallet at once.
 - **Campaign:** `dailyBudget` becomes the target for both modes. `current_and_renewals` also sets the next-cycle daily budget to the target and returns it as `walletNextCycleDailyBudget`. `current_cycle` leaves that field out of the response.
 - **Not modeled:** the minimum target the backend derives from the campaign's ad sets.

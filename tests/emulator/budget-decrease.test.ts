@@ -352,9 +352,9 @@ describe('emulator POST /v1/campaigns/:id/budget/decrease', () => {
       },
     );
 
-    it('needs more than 3 days left in the cycle, for either mode', () => {
+    it('rejects the last cycle day, less than 24 hours left, for either mode', () => {
       const campaignId = createActive('dec-days');
-      setCycleDay(campaignId, 4);
+      setCycleDay(campaignId, 7);
 
       const cycle = decrease(
         campaignId,
@@ -365,9 +365,12 @@ describe('emulator POST /v1/campaigns/:id/budget/decrease', () => {
 
       expect(cycle.status).toBe(400);
       expect(renewals.status).toBe(400);
+      expect(envelopeError(cycle.json).message).toBe(
+        `Campaign ${campaignId} has less than 24 hours left in this cycle`,
+      );
       expect(walletBalance()).toBe(BALANCE_AFTER_CREATE);
 
-      setCycleDay(campaignId, 3);
+      setCycleDay(campaignId, 6);
       const allowed = decrease(campaignId, { targetDailyBudget: 6 }, 'dec-days-3');
       expect(allowed.status).toBe(200);
     });

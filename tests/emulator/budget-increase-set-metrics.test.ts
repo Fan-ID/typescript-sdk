@@ -262,10 +262,10 @@ describe('emulator set_metrics and budget increase', () => {
     });
 
     it.each(['current_cycle', 'current_and_renewals', undefined])(
-      'rejects mode %s with 2 days or fewer remaining',
+      'rejects mode %s on the last cycle day, less than 24 hours left',
       (mode) => {
         const campaignId = createActive(`bi-late-${String(mode)}`);
-        setCycleDay(campaignId, 5); // 2 days remaining
+        setCycleDay(campaignId, 7); // 0 days remaining
         const before = emu.getWallet().balance;
 
         const response = increase(
@@ -278,25 +278,27 @@ describe('emulator set_metrics and budget increase', () => {
         const error = envelopeError(response.json);
         expect(error.code).toBe('invalid_request');
         expect(error.message).toBe(
-          `Campaign ${campaignId} has too few days remaining for a top-up.`,
+          `Campaign ${campaignId} has less than 24 hours left in this cycle`,
         );
         expect(emu.getWallet().balance).toBe(before);
         expect(detailOf(campaignId).dailyBudget).toBe(10);
       },
     );
 
-    it('accepts the last cycle day, 3 days remaining', () => {
+    it('accepts 1 day remaining', () => {
       const campaignId = createActive('bi-boundary');
-      setCycleDay(campaignId, 4);
+      setCycleDay(campaignId, 6);
 
       const response = increase(campaignId, { amount: 30 }, 'bi-boundary-key');
 
       expect(response.status).toBe(200);
+      // 10 + 30 / 1 remaining day
+      expect(detailOf(campaignId).dailyBudget).toBe(40);
     });
 
-    it('accepts next_renewal with 2 days or fewer remaining, without debiting', () => {
+    it('accepts next_renewal on the last cycle day, without debiting', () => {
       const campaignId = createActive('bi-next');
-      setCycleDay(campaignId, 6); // 1 day remaining
+      setCycleDay(campaignId, 7); // 0 days remaining
       const before = emu.getWallet().balance;
 
       const response = increase(

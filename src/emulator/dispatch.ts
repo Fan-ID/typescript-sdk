@@ -1120,8 +1120,16 @@ const INCREASE_MODES: readonly BudgetIncreaseMode[] = [
   'current_and_renewals',
 ];
 
-/** The backend rejects a current-cycle top-up with this many days left, or fewer. */
-const TOP_UP_MIN_BLOCKED_REMAINING_DAYS = 2;
+/** The backend rejects current-cycle budget changes with less than 24 hours left in the cycle. */
+const MIN_REMAINING_DAYS_FOR_CURRENT_CYCLE_CHANGE = 1;
+
+function cycleEndingSoon(campaignId: string): EmulatorResponse {
+  return failure(
+    400,
+    'invalid_request',
+    `Campaign ${campaignId} has less than 24 hours left in this cycle`,
+  );
+}
 
 /** Days left in the current cycle, from the `cycleDay` the harness sets. */
 function remainingCycleDays(campaign: {
@@ -1316,12 +1324,11 @@ function handleIncreaseBudget(
 
   const appliesToCurrentCycle = mode !== 'next_renewal';
   const remainingDays = remainingCycleDays(campaign);
-  if (appliesToCurrentCycle && remainingDays <= TOP_UP_MIN_BLOCKED_REMAINING_DAYS) {
-    return failure(
-      400,
-      'invalid_request',
-      `Campaign ${campaignId} has too few days remaining for a top-up.`,
-    );
+  if (
+    appliesToCurrentCycle &&
+    remainingDays < MIN_REMAINING_DAYS_FOR_CURRENT_CYCLE_CHANGE
+  ) {
+    return cycleEndingSoon(campaignId);
   }
 
   if (appliesToCurrentCycle) {
@@ -1369,9 +1376,6 @@ function handleIncreaseBudget(
 
 const DECREASE_MODES: BudgetDecreaseMode[] = ['current_cycle', 'current_and_renewals'];
 
-/** The backend rejects a decrease with this many days left in the cycle, or fewer. */
-const DECREASE_MIN_BLOCKED_REMAINING_DAYS = 3;
-
 type ParsedDecrease =
   | { ok: true; value: { targetDailyBudget: number; mode: BudgetDecreaseMode } }
   | { ok: false; message: string };
@@ -1405,7 +1409,7 @@ function parseDecreaseBody(body: unknown): ParsedDecrease {
  * `POST /v1/campaigns/:id/budget/decrease`.
  *
  * Follows the backend rules: an `active` wallet campaign, a target below the
- * current daily budget, and more than 3 days left in the cycle. The backend
+ * current daily budget, and at least 24 hours left in the cycle. The backend
  * accepts the request and refunds later. The emulator applies it at once: the
  * wallet is credited with the unspent gross budget minus `target × days left`
  * (never below 0), the committed budget shrinks by that refund, and
@@ -1463,12 +1467,8 @@ function handleDecreaseBudget(
     );
   }
   const remainingDays = remainingCycleDays(campaign);
-  if (remainingDays <= DECREASE_MIN_BLOCKED_REMAINING_DAYS) {
-    return failure(
-      400,
-      'invalid_request',
-      `Campaign ${campaignId} is ending within ${String(DECREASE_MIN_BLOCKED_REMAINING_DAYS)} days; the budget can only be lowered with more days remaining.`,
-    );
+  if (remainingDays < MIN_REMAINING_DAYS_FOR_CURRENT_CYCLE_CHANGE) {
+    return cycleEndingSoon(campaignId);
   }
 
   const unspentGross = computeRefundGrossFromRawSpend(
