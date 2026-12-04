@@ -271,6 +271,10 @@ const { data: activityBatch } = await soundlink.campaigns.activityBatch({
   campaignIds: ['camp_a', 'camp_b'],
 });
 
+const { data: tiersBatch } = await soundlink.campaigns.tiers.batch({
+  campaignIds: ['camp_a', 'camp_b'],
+});
+
 const { data: creatives } = await soundlink.metrics.creatives('camp_abc123');
 // lifetime snapshot, grouped by background video. No date range.
 
@@ -334,6 +338,16 @@ Engagement exports work the same way:
 const { data: stream } = await soundlink.metrics.engagement.export('camp_abc123', {
   engagementContext: 'catalog',
 });
+
+const { data: breakdownBatch } = await soundlink.metrics.breakdown.exportBatch({
+  campaignIds: ['camp_a', 'camp_b'],
+  startDate: '2026-01-01',
+  endDate: '2026-03-31',
+});
+const { data: engagementBatch } =
+  await soundlink.metrics.engagement.exportBatch.collect({
+    campaignIds: ['camp_a'],
+  });
 ```
 
 ## Configuration

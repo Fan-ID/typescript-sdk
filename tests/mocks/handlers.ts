@@ -334,6 +334,25 @@ export const handlers: HttpHandler[] = [
     },
   ),
 
+  http.post(`${BASE_URL}/v1/campaigns/tiers/batch`, async ({ request }) => {
+    const body = (await request.json()) as { campaignIds: string[] };
+    return successEnvelope({
+      items: body.campaignIds.map((campaignId) => ({
+        campaignId,
+        lastUpdate: null,
+        tiers: [
+          {
+            tierId: 1,
+            tierName: 'Core',
+            isEnabled: true,
+            allocationPercent: 100,
+            learningStatus: null,
+          },
+        ],
+      })),
+    });
+  }),
+
   http.get(`${BASE_URL}/v1/campaigns/:campaignId/tiers`, () => {
     return successEnvelope({
       lastUpdate: null,
@@ -940,6 +959,49 @@ export const handlers: HttpHandler[] = [
       },
     });
   }),
+
+  http.post(
+    `${BASE_URL}/v1/campaigns/metrics/breakdown/export/batch`,
+    async ({ request }) => {
+      const body = (await request.json()) as { campaignIds: string[] };
+      const lines = body.campaignIds
+        .map((campaignId) =>
+          JSON.stringify({
+            provider: 'soundlink',
+            campaign_id: campaignId,
+            country_code: 'US',
+          }),
+        )
+        .join('\n');
+      return new HttpResponse(`${lines}\n`, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/x-ndjson',
+          'X-Row-Count': String(body.campaignIds.length),
+        },
+      });
+    },
+  ),
+
+  http.post(
+    `${BASE_URL}/v1/campaigns/metrics/engagement/export/batch`,
+    async ({ request }) => {
+      const body = (await request.json()) as { campaignIds: string[] };
+      const row = JSON.stringify({
+        provider: 'soundlink',
+        campaign_id: body.campaignIds[0],
+        engagement_context: 'catalog',
+        streams: 89,
+      });
+      return new HttpResponse(`${row}\n`, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/x-ndjson',
+          'X-Row-Count': '1',
+        },
+      });
+    },
+  ),
 
   http.post(`${BASE_URL}/v1/campaigns/activity/batch`, async ({ request }) => {
     const body = (await request.json()) as { campaignIds: string[] };

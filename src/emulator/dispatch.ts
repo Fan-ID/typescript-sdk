@@ -474,6 +474,20 @@ export function dispatch(
     return success(200, store.buildCreatives(campaign));
   }
 
+  if (
+    method === 'POST' &&
+    pathname === '/v1/campaigns/metrics/breakdown/export/batch'
+  ) {
+    return handleBreakdownExportBatch(store, request);
+  }
+
+  if (
+    method === 'POST' &&
+    pathname === '/v1/campaigns/metrics/engagement/export/batch'
+  ) {
+    return handleEngagementExportBatch(store, request);
+  }
+
   const breakdownExportCampaignId = matchPathGroup(
     pathname,
     /^\/v1\/campaigns\/([^/]+)\/metrics\/breakdown\/export$/,
@@ -756,6 +770,98 @@ function handleOverviewBatch(
     return [{ campaignId, ...store.buildOverview(campaign) }];
   });
   return success(200, { items });
+}
+
+function parseCampaignExportBatchBody(
+  request: EmulatorRequest,
+):
+  | { ids: string[]; startDate: string | null; endDate: string | null }
+  | EmulatorResponse {
+  if (
+    request.body === null ||
+    typeof request.body !== 'object' ||
+    Array.isArray(request.body)
+  ) {
+    return failure(400, 'invalid_request', 'Request body must be a JSON object.');
+  }
+  const body = request.body as Record<string, unknown>;
+  const campaignIds = body.campaignIds;
+  if (!Array.isArray(campaignIds) || campaignIds.length === 0) {
+    return failure(400, 'invalid_request', 'campaignIds must contain at least one id.');
+  }
+  if (campaignIds.length > CREATIVES_BATCH_MAX_IDS) {
+    return failure(
+      400,
+      'invalid_request',
+      `campaignIds must contain at most ${String(CREATIVES_BATCH_MAX_IDS)} ids.`,
+    );
+  }
+  if (
+    !campaignIds.every(
+      (id): id is string => typeof id === 'string' && id.trim().length > 0,
+    )
+  ) {
+    return failure(
+      400,
+      'invalid_request',
+      'campaignIds must contain non-empty strings.',
+    );
+  }
+  for (const field of ['startDate', 'endDate'] as const) {
+    const value = body[field];
+    if (value !== undefined && (typeof value !== 'string' || !isIsoDate(value))) {
+      return failure(400, 'invalid_request', `${field} must be a YYYY-MM-DD date.`);
+    }
+  }
+  return {
+    ids: [...new Set(campaignIds)],
+    startDate: typeof body.startDate === 'string' ? body.startDate : null,
+    endDate: typeof body.endDate === 'string' ? body.endDate : null,
+  };
+}
+
+function handleBreakdownExportBatch(
+  store: EmulatorStore,
+  request: EmulatorRequest,
+): EmulatorResponse {
+  const parsed = parseCampaignExportBatchBody(request);
+  if ('status' in parsed) {
+    return parsed;
+  }
+  const now = new Date();
+  const window = parseExportWindow(parsed.startDate, parsed.endDate, now);
+  if (!window.ok) {
+    return failure(400, window.code, window.message);
+  }
+  const rows = parsed.ids.flatMap((campaignId) => {
+    const campaign = store.getCampaign(campaignId);
+    return campaign ? buildBreakdownRows(store, campaign, window.value, now) : [];
+  });
+  const { startDate, endDate } = window.value;
+  return jsonlResponse(rows, `breakdown_batch_${startDate}_${endDate}.jsonl`);
+}
+
+function handleEngagementExportBatch(
+  store: EmulatorStore,
+  request: EmulatorRequest,
+): EmulatorResponse {
+  const parsed = parseCampaignExportBatchBody(request);
+  if ('status' in parsed) {
+    return parsed;
+  }
+  const now = new Date();
+  const window = parseExportWindow(parsed.startDate, parsed.endDate, now);
+  if (!window.ok) {
+    return failure(400, window.code, window.message);
+  }
+  const rows = parsed.ids.flatMap((campaignId) => {
+    const campaign = store.getCampaign(campaignId);
+    return campaign
+      ? buildEngagementRows(store, campaign, window.value, undefined, now)
+      : [];
+  });
+  const { startDate, endDate } = window.value;
+  return jsonlResponse(rows, `engagement_batch_${startDate}_${endDate}.jsonl`);
 }
 
 /**
