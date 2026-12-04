@@ -1,5 +1,21 @@
 # soundlink
 
+## 2.20.0
+
+### Minor Changes
+
+- [#80](https://github.com/Fan-ID/typescript-sdk/pull/80) [`2f38d07`](https://github.com/Fan-ID/typescript-sdk/commit/2f38d070c3b67d731640f3a176518e3668e6d4eb) Thanks [@jotanarciso](https://github.com/jotanarciso)! - Add campaign batch reads: `metrics.breakdown.exportBatch`, `metrics.engagement.exportBatch`, and `campaigns.tiers.batch` (up to 50 IDs).
+
+- [#76](https://github.com/Fan-ID/typescript-sdk/pull/76) [`03051b4`](https://github.com/Fan-ID/typescript-sdk/commit/03051b4c6e7c261ac9aa0266448872f3a736fb16) Thanks [@yijencheng](https://github.com/yijencheng)! - Add `POST /v1/campaigns/:id/budget/decrease` to the API emulator: both modes, wallet refund of the unspent budget, idempotent replay, and the backend's validation rules.
+
+- [#77](https://github.com/Fan-ID/typescript-sdk/pull/77) [`9f971ff`](https://github.com/Fan-ID/typescript-sdk/commit/9f971ff86f9767ebf3447f430d9e22447ac8e273) Thanks [@yijencheng](https://github.com/yijencheng)! - Add a `renew` harness transition to the API emulator so a wallet campaign can start its next cycle, fail that charge when the wallet is short, or end and refund when auto-renew is off.
+
+### Patch Changes
+
+- [#78](https://github.com/Fan-ID/typescript-sdk/pull/78) [`5597f77`](https://github.com/Fan-ID/typescript-sdk/commit/5597f778cccdad8d58838f97ee4dfbe6d37e054f) Thanks [@hieuduy1751](https://github.com/hieuduy1751)! - API emulator: budget increase (`current_cycle`, `current_and_renewals`) and budget decrease are now rejected only on the last cycle day, matching the Public API's 24-hour rule. They were rejected with 2 and 3 days left. The error message now matches the Public API: `Campaign {id} has less than 24 hours left in this cycle`.
+
+- [#75](https://github.com/Fan-ID/typescript-sdk/pull/75) [`f9e6b48`](https://github.com/Fan-ID/typescript-sdk/commit/f9e6b481ed5b0d9230500ebfc267da50fb38c80f) Thanks [@yijencheng](https://github.com/yijencheng)! - API emulator: `GET /v1/campaigns/:id` now returns `nextRenewalAt` for active auto-renew campaigns, consistent with `cycleDay` from `set_metrics`. It was always `null`.
+
 ## 2.19.0
 
 ### Minor Changes
