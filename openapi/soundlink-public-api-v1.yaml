@@ -1672,7 +1672,8 @@ paths:
       summary: Campaign creative daily metrics
       description: |
         Daily creative performance for one campaign. One row per day and
-        current Meta ad creative. `spend_media` is Meta media spend. `cpf` is
+        current Meta ad creative. `spend_media` is Meta media spend.
+        `spend_total` adds Soundlink fees, and `fees` is the difference. `cpf` is
         `spend_media / followers` for that row, and null when followers is zero.
         For a longer window, divide the summed spend by the summed followers.
         Do not average the daily `cpf` values.
@@ -1719,12 +1720,16 @@ paths:
                     - date: '2026-03-01'
                       meta_ad_creative_id: '1234567890'
                       spend_media: 40
+                      spend_total: 50
+                      fees: 10
                       impressions: 400
                       followers: 4
                       cpf: 10
                     - date: '2026-03-02'
                       meta_ad_creative_id: '1234567890'
                       spend_media: 10.5
+                      spend_total: 13.125
+                      fees: 2.625
                       impressions: 100
                       followers: 0
                       cpf: null
@@ -5347,6 +5352,8 @@ components:
         - date
         - meta_ad_creative_id
         - spend_media
+        - spend_total
+        - fees
         - impressions
         - followers
         - cpf
@@ -5361,6 +5368,14 @@ components:
         spend_media:
           type: number
           description: Meta media spend for the day. Fees are not included.
+        spend_total:
+          type: number
+          nullable: true
+          description: Total billed by Soundlink for the day (`spend_media + fees`). USD. Null when the campaign fee is unknown.
+        fees:
+          type: number
+          nullable: true
+          description: Soundlink service fee for the day (`spend_total - spend_media`). USD. Null when the campaign fee is unknown.
         impressions:
           type: number
           description: Meta impressions for the day.
