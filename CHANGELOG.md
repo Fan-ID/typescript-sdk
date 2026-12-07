@@ -1,5 +1,11 @@
 # soundlink
 
+## 2.21.0
+
+### Minor Changes
+
+- [#82](https://github.com/Fan-ID/typescript-sdk/pull/82) [`b4df4d9`](https://github.com/Fan-ID/typescript-sdk/commit/b4df4d985a07a0432c1d720f4ac8aebfc0212045) Thanks [@jotanarciso](https://github.com/jotanarciso)! - Add `spend_total` and `fees` to `CreativeDailyRow` (`metrics.creativeDaily`).
+
 ## 2.20.0
 
 ### Minor Changes
