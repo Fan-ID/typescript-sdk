@@ -588,6 +588,10 @@ export interface CreativeDailyRow {
   meta_ad_creative_id: string;
   /** Meta media spend. Fees are not included. */
   spend_media: number;
+  /** `spend_media + fees`. `null` when the campaign fee is unknown. */
+  spend_total: number | null;
+  /** Soundlink fees (`spend_total - spend_media`). `null` when the campaign fee is unknown. */
+  fees: number | null;
   impressions: number;
   followers: number;
   /** `spend_media / followers` for this row. `null` when followers is zero. */
