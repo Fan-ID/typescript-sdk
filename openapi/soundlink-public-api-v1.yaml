@@ -38,7 +38,7 @@ info:
     | Campaign reads (`GET /v1/strategies`, `GET /v1/campaigns`, campaign detail, tiers) | `campaigns:read` | API key (Bearer) or OAuth Bearer |
     | Metrics reads (overview, breakdown, exports) | `metrics:read` | API key (Bearer) or OAuth Bearer |
     | Campaign listening insights + campaign cohort retention (**Label / Enterprise / committed / self-serve**) | `metrics:read` | API key (Bearer) or OAuth Bearer |
-    | Campaign writes (create, stop, budget, tier updates) | `campaigns:write` | API key (Bearer) or OAuth Bearer |
+    | Campaign writes (create, stop, budget, tier updates, add creatives) | `campaigns:write` | API key (Bearer) or OAuth Bearer |
     | Pixel reads (`GET /v1/pixels`) | `pixels:read` | API key (Bearer) or OAuth Bearer |
     | Pixel writes (save pixel, test events) | `pixels:write` | API key (Bearer) or OAuth Bearer |
     | Video import / import status | `videos:write` | API key (Bearer) or OAuth Bearer |
@@ -203,7 +203,8 @@ paths:
         - `Usage`: campaign spend and refunds back to the wallet
           (`campaign_allocate`, `managed_create`, `managed_renew`,
           `campaign_topup`, `agent_tool_charge`, `campaign_stop`,
-          `campaign_end`, `campaign_budget_decrease`,
+          `campaign_end`, `campaign_cycle_end`,
+          `campaign_prior_cycle_refund`, `campaign_budget_decrease`,
           `campaign_topup_reversed`) and coupon issue and expiry
           (`coupon_issued`, `coupon_expired`).
         - `Adjustment`: manual adjustments (`admin_adjustment`,
@@ -916,9 +917,10 @@ paths:
         `active`, have live Meta ads, and target a Spotify track. Playlist
         campaigns and playlist test campaigns return `400`.
 
-        You choose the videos and captions; you do not send audio. The audio is
-        the campaign track's preview. Videos are added as-is, without a creative
-        test. Rendering is asynchronous: the response is `202`, then
+        You choose the videos and captions; you do not send audio. Each creative's
+        `useEmbeddedVideoAudio` sets its sound: `true` (the default) keeps the
+        video's own audio, and `false` mixes in the campaign track's preview.
+        Videos are added as-is, without a creative test. Rendering is asynchronous: the response is `202`, then
         `CAMPAIGN_AD_CREATIVES_ADDED` appears in
         `GET /v1/campaigns/{campaignId}/activity` and the new creatives appear in
         `GET /v1/campaigns/{campaignId}/metrics/creatives`.
@@ -1259,6 +1261,10 @@ paths:
         not require acknowledgement. A request that matches the current tier
         state is accepted without writing.
 
+        **Cycle end:** with less than 24 hours left in the current cycle, the
+        request is rejected with `400 invalid_request`. This applies even when
+        auto-renew is on.
+
         **Auth:** Accepts API key or OAuth Bearer (`campaigns:write`).
       tags: [Campaigns]
       x-required-scope: campaigns:write
@@ -1301,6 +1307,13 @@ paths:
                     error:
                       code: invalid_request
                       message: 'Tier updates are only supported for wallet campaigns.'
+                    meta:
+                      requestId: 550e8400-e29b-41d4-a716-446655440000
+                cycle_ending_soon:
+                  value:
+                    error:
+                      code: invalid_request
+                      message: 'Campaign 4f1c2b7e-0c1a-4d7e-9a51-2b8f0d6e3c11 has less than 24 hours left in this cycle'
                     meta:
                       requestId: 550e8400-e29b-41d4-a716-446655440000
                 invalid_tier_status:
@@ -1367,9 +1380,9 @@ paths:
       operationId: getCampaignActivity
       summary: List campaign activity
       description: |
-        Returns a page of creative adds, creative pause/resume (user request or
-        Meta sync), budget changes, tier updates, country updates, playlist
-        redirect heals, and auto-renew changes for one campaign.
+        Returns a page of creative adds, creative or ad pause/resume (user
+        request or Meta sync), budget changes, tier updates, country updates,
+        playlist redirect heals, and auto-renew changes for one campaign.
 
         Each item is an event type, a timestamp, and a short summary. Replacing
         a creative appears as a pause of the old creative plus
@@ -2486,10 +2499,11 @@ paths:
         organization; otherwise returns `403 soundlink_plan_required`.
 
         `streamValueEventEnabled: true` turns on Soundlink Stream Value for
-        that soundlink. The organization must already be enabled for it, or
-        the request returns `403 stream_value_not_enabled`. It cannot be
-        combined with `attributionEnabled: false`. Events are sent only when
-        the soundlink has a Meta pixel and conversion access token.
+        that soundlink. The organization must have a default Stream Value
+        rate, or the request returns `422 stream_value_default_rate_required`.
+        It cannot be combined with `attributionEnabled: false`. Events are
+        sent only when the soundlink has a Meta pixel and conversion access
+        token.
 
         `Idempotency-Key` is **required**. Reusing the key with an unchanged
         body replays the original `201`; a different body returns
@@ -5915,8 +5929,8 @@ components:
           description: |
             When true, Soundlink sends a Meta conversion event named
             "Soundlink Stream Value" for attributed streams on this soundlink.
-            Requires the organization to be enabled for Soundlink Stream Value,
-            otherwise the request returns `403 stream_value_not_enabled`.
+            The organization must have a default Stream Value rate, otherwise
+            the request returns `422 stream_value_default_rate_required`.
             Cannot be combined with `attributionEnabled: false`. Omit or send
             false to leave it off. Can only be set at creation. Events are
             sent only when the soundlink has a Meta pixel and conversion
@@ -7050,9 +7064,8 @@ components:
 
     CreateSoundlinkForbidden:
       description: |
-        Valid credentials but missing the `soundlinks:write` scope, the
-        organization has no self-serve plan, or Soundlink Stream Value was
-        requested for an organization that is not enabled for it.
+        Valid credentials but missing the `soundlinks:write` scope, or the
+        organization has no self-serve plan.
       content:
         application/json:
           schema:
@@ -7072,15 +7085,11 @@ components:
                   message: 'Creating a Soundlink requires a self-serve plan.'
                 meta:
                   requestId: 550e8400-e29b-41d4-a716-446655440000
-            stream_value_not_enabled:
-              value:
-                error:
-                  code: stream_value_not_enabled
-                  message: 'This organization cannot create a soundlink with stream value enabled.'
-                meta:
-                  requestId: 550e8400-e29b-41d4-a716-446655440000
     CreateSoundlinkUnprocessable:
-      description: Request body is well-formed but the Spotify URL is invalid.
+      description: |
+        Request body is well-formed but the Spotify URL is invalid, or
+        Stream Value was requested and the organization has no default
+        Stream Value rate.
       content:
         application/json:
           schema:
@@ -7092,6 +7101,13 @@ components:
                 error:
                   code: invalid_spotify_url
                   message: 'Spotify track not found.'
+                meta:
+                  requestId: 550e8400-e29b-41d4-a716-446655440000
+            stream_value_default_rate_required:
+              value:
+                error:
+                  code: stream_value_default_rate_required
+                  message: 'Set a default Stream Value rate for this organization before enabling Stream Value.'
                 meta:
                   requestId: 550e8400-e29b-41d4-a716-446655440000
 

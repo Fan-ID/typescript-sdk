@@ -26,7 +26,7 @@ export type PublicApiErrorCode =
   | 'youtube_music_not_enabled'
   | 'attribution_not_enabled'
   | 'soundlink_plan_required'
-  | 'stream_value_not_enabled'
+  | 'stream_value_default_rate_required'
   | 'custom_pixel_not_enabled'
   | 'meta_pixel_conflict'
   | 'pixel_in_use'
@@ -948,9 +948,9 @@ export interface CreateSoundlinkRequest {
   /**
    * When `true`, Soundlink sends a Meta conversion event named
    * "Soundlink Stream Value" for attributed streams on this soundlink.
-   * Defaults to `false`. The organization must already be enabled for it, or
-   * create returns `403 stream_value_not_enabled`. Cannot combine with
-   * `attributionEnabled: false`. Can only be set at creation.
+   * Defaults to `false`. The organization must have a default Stream Value
+   * rate, or create returns `422 stream_value_default_rate_required`. Cannot
+   * combine with `attributionEnabled: false`. Can only be set at creation.
    */
   streamValueEventEnabled?: boolean;
 }
