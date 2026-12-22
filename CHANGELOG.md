@@ -1,5 +1,11 @@
 # soundlink
 
+## 2.21.1
+
+### Patch Changes
+
+- [#85](https://github.com/Fan-ID/typescript-sdk/pull/85) [`932f6ee`](https://github.com/Fan-ID/typescript-sdk/commit/932f6eecc7cf7985c859beac39b442ae471bd343) Thanks [@jotanarciso](https://github.com/jotanarciso)! - Soundlink create now documents `422 stream_value_default_rate_required` when the organization has no default Stream Value rate. The OpenAPI copy also lists the wallet reasons `campaign_cycle_end` and `campaign_prior_cycle_refund` as Usage.
+
 ## 2.21.0
 
 ### Minor Changes
