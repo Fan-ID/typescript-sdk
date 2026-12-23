@@ -457,6 +457,12 @@ await soundlink.campaigns.stop(created!.campaignId, { idempotencyKey: 'stop-1' }
 await server.close();
 ```
 
+## Methods not shown above
+
+- `soundlink.campaigns.addCreatives` — `POST /v1/campaigns/{campaignId}/creatives`
+- `soundlink.campaigns.decreaseBudget` — `POST /v1/campaigns/{campaignId}/budget/decrease`
+- `soundlink.metrics.creativesBatch` — `POST /v1/campaigns/metrics/creatives/batch`
+
 ## Roadmap
 
 - Video import helpers (`videos:write`) — when prioritized
