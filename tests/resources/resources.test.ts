@@ -836,6 +836,71 @@ describe('Metrics resource', () => {
     expect(response.data?.rows).toHaveLength(2);
   });
 
+  it('lists campaign engagement rows', async () => {
+    let requestUrl = '';
+
+    server.use(
+      http.get(
+        `${BASE_URL}/v1/campaigns/:campaignId/metrics/engagement`,
+        ({ request }) => {
+          requestUrl = request.url;
+          return HttpResponse.json({
+            data: {
+              schemaVersion: '1.0',
+              items: [
+                {
+                  campaign_id: 'camp_abc123',
+                  engagement_context: 'catalog',
+                  engaged_spotify_track_id: '4cOdK2wGLETKBW3PvgPWqT',
+                },
+              ],
+              pagination: {
+                page: 1,
+                pageSize: 50,
+                totalCount: 1,
+                totalPages: 1,
+              },
+            },
+            meta: { requestId: '550e8400-e29b-41d4-a716-446655440000' },
+          });
+        },
+      ),
+    );
+
+    const response = await soundlink.metrics.engagement.list('camp_abc123', {
+      startDate: '2026-08-01',
+      endDate: '2026-08-31',
+      engagementContext: 'catalog',
+      page: 1,
+      pageSize: 50,
+      sortBy: 'report_date',
+      sortOrder: 'asc',
+    });
+
+    const url = new URL(requestUrl);
+    expect(url.pathname).toBe('/v1/campaigns/camp_abc123/metrics/engagement');
+    expect(url.searchParams.get('startDate')).toBe('2026-08-01');
+    expect(url.searchParams.get('endDate')).toBe('2026-08-31');
+    expect(url.searchParams.get('engagementContext')).toBe('catalog');
+    expect(url.searchParams.get('page')).toBe('1');
+    expect(url.searchParams.get('pageSize')).toBe('50');
+    expect(url.searchParams.get('sortBy')).toBe('report_date');
+    expect(url.searchParams.get('sortOrder')).toBe('asc');
+    expect(response).toMatchObject({
+      error: null,
+      data: {
+        schemaVersion: '1.0',
+        items: [
+          {
+            campaign_id: 'camp_abc123',
+            engagement_context: 'catalog',
+            engaged_spotify_track_id: '4cOdK2wGLETKBW3PvgPWqT',
+          },
+        ],
+      },
+    });
+  });
+
   it('streams engagement export rows', async () => {
     const response = await soundlink.metrics.engagement.export('camp_abc123');
 
