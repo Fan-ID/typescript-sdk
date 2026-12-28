@@ -1,5 +1,11 @@
 # soundlink
 
+## 2.23.0
+
+### Minor Changes
+
+- [#90](https://github.com/Fan-ID/typescript-sdk/pull/90) [`3fec0ce`](https://github.com/Fan-ID/typescript-sdk/commit/3fec0cef3138a8921d089119f0be5b09ad4f2cd7) Thanks [@jotanarciso](https://github.com/jotanarciso)! - Add `videos.import` and `videos.importStatus` to import videos from public HTTPS URLs.
+
 ## 2.22.0
 
 ### Minor Changes
