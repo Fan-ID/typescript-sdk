@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Soundlink } from '../../src/index.js';
 import {
   createApiEmulator,
@@ -23,6 +23,7 @@ import {
 } from './helpers.js';
 
 const DAY_MS = 86_400_000;
+const NOW = new Date('2026-12-01T10:30:00.000Z');
 
 /** UTC calendar date `offset` days from today. */
 function isoDay(offset = 0): string {
@@ -41,10 +42,13 @@ describe('emulator campaign exports', () => {
   let keyCounter = 0;
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
     emu = createApiEmulator({ apiKey: EMULATOR_API_KEY, initialWalletBalance: 500 });
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     if (httpServer) {
       await httpServer.close();
       httpServer = undefined;
