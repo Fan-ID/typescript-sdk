@@ -1287,6 +1287,80 @@ export type ListeningInsightsData =
   | CatalogDigInListeningInsight
   | StreamSplitListeningInsight;
 
+/** Processing state of a video import session. */
+export type VideoImportStatus = 'processing' | 'ready' | 'failed' | 'partial';
+
+/** Machine-readable reason a video import session failed. */
+export type VideoImportErrorCode =
+  | 'video_too_large'
+  | 'invalid_video_content_type'
+  | 'storage_limit_exceeded'
+  | 'no_videos_imported'
+  | 'duplicate_videos'
+  | 'import_failed';
+
+/** One video in a batch import. */
+export interface VideoImportItem {
+  /** Public HTTPS URL to an MP4 or QuickTime (`.mov`) file. */
+  url: string;
+}
+
+/**
+ * Body for `POST /v1/videos/import`. Send either `url` (single) or `videos`
+ * (batch of 1 to 5), not both.
+ */
+export type VideoImportRequest =
+  | {
+      /** Public HTTPS URL to an MP4 or QuickTime (`.mov`) file. */
+      url: string;
+      videos?: never;
+    }
+  | {
+      /** 1 to 5 videos to import in one session. */
+      videos: VideoImportItem[];
+      url?: never;
+    };
+
+/** `data` of `POST /v1/videos/import`. */
+export interface VideoImportStartData {
+  /** Upload session ID for status polling. */
+  sessionId: string;
+  status: VideoImportStatus;
+  /** Number of videos accepted for import. */
+  count?: number;
+  /** Present when `status` is `ready` (new or duplicate video). */
+  videoId?: string | null;
+}
+
+/** Per-session counts for batch imports. */
+export interface VideoImportCounts {
+  /** Videos admitted in the session. */
+  total: number;
+  /** Ingested successfully. */
+  ready: number;
+  /** Ingestion failures. */
+  failed: number;
+}
+
+/** Failure detail on a `failed` video import session. */
+export interface VideoImportStatusError {
+  code: VideoImportErrorCode;
+  message: string;
+}
+
+/** `data` of `GET /v1/videos/import/{sessionId}`. */
+export interface VideoImportStatusData {
+  sessionId: string;
+  status: VideoImportStatus;
+  /** Present for single-URL sessions when ready, or failed after ingest. */
+  videoId?: string | null;
+  /** Ready video IDs for batch sessions (`count > 1`). */
+  videoIds?: string[];
+  counts?: VideoImportCounts;
+  /** Present when `status` is `failed`. */
+  error?: VideoImportStatusError | null;
+}
+
 /** Raw success envelope from the Public API (internal). */
 export interface ApiEnvelopeSuccess<T> {
   data: T;

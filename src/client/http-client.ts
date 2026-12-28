@@ -51,6 +51,8 @@ export interface HttpMutationOptions {
   headers?: Record<string, string>;
   /** Sent as the `Idempotency-Key` header when set. */
   idempotencyKey?: string;
+  /** Set to `false` to skip automatic retries on `429` and `5xx` for this request. */
+  retry?: boolean;
 }
 
 export interface ResolvedSoundlinkClientOptions {
@@ -124,6 +126,7 @@ export class HttpClient {
     query,
     headers,
     idempotencyKey,
+    retry,
   }: HttpMutationOptions): Promise<ApiResponse<T>> {
     return this.mutateJson<T>('POST', {
       path,
@@ -131,6 +134,7 @@ export class HttpClient {
       query,
       headers,
       idempotencyKey,
+      retry,
     });
   }
 
@@ -140,6 +144,7 @@ export class HttpClient {
     query,
     headers,
     idempotencyKey,
+    retry,
   }: HttpMutationOptions): Promise<ApiResponse<T>> {
     return this.mutateJson<T>('PATCH', {
       path,
@@ -147,6 +152,7 @@ export class HttpClient {
       query,
       headers,
       idempotencyKey,
+      retry,
     });
   }
 
@@ -156,6 +162,7 @@ export class HttpClient {
     query,
     headers,
     idempotencyKey,
+    retry,
   }: HttpMutationOptions): Promise<ApiResponse<T>> {
     return this.mutateJson<T>('PUT', {
       path,
@@ -163,6 +170,7 @@ export class HttpClient {
       query,
       headers,
       idempotencyKey,
+      retry,
     });
   }
 
@@ -172,6 +180,7 @@ export class HttpClient {
     query,
     headers,
     idempotencyKey,
+    retry,
   }: HttpMutationOptions): Promise<ApiResponse<T>> {
     return this.mutateJson<T>('DELETE', {
       path,
@@ -179,6 +188,7 @@ export class HttpClient {
       query,
       headers,
       idempotencyKey,
+      retry,
     });
   }
 
@@ -263,7 +273,7 @@ export class HttpClient {
 
   private mutateJson<T>(
     method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
-    { path, body, query, headers, idempotencyKey }: HttpMutationOptions,
+    { path, body, query, headers, idempotencyKey, retry }: HttpMutationOptions,
   ): Promise<ApiResponse<T>> {
     const url = joinUrl(
       this.options.baseUrl,
@@ -276,11 +286,16 @@ export class HttpClient {
       ...headers,
     });
 
-    return this.requestJson<T>(url, {
-      method,
-      headers: requestHeaders,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
+    return this.requestJson<T>(
+      url,
+      {
+        method,
+        headers: requestHeaders,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      },
+      undefined,
+      retry,
+    );
   }
 
   private buildHeaders(extra: Record<string, string> = {}): Record<string, string> {
@@ -295,11 +310,12 @@ export class HttpClient {
     url: string,
     init: RequestInit,
     timeoutMs?: number,
+    retry?: boolean,
   ): Promise<ApiResponse<T>> {
     let response: Response;
 
     try {
-      response = await this.fetchWithRetry(url, init, timeoutMs);
+      response = await this.fetchWithRetry(url, init, timeoutMs, retry);
     } catch (error) {
       throw toTransportError(error);
     }
@@ -367,8 +383,10 @@ export class HttpClient {
     url: string,
     init: RequestInit,
     timeoutMs?: number,
+    retry?: boolean,
   ): Promise<Response> {
-    const { maxRetries, timeout, fetch } = this.options;
+    const { timeout, fetch } = this.options;
+    const maxRetries = retry === false ? 0 : this.options.maxRetries;
     const requestTimeout = timeoutMs ?? timeout;
     let attempt = 0;
 

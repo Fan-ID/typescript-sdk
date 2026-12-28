@@ -350,6 +350,29 @@ const { data: engagementBatch } =
   });
 ```
 
+## Videos
+
+Import videos into your organization library from public HTTPS MP4 or QuickTime (`.mov`) URLs. Both methods require `videos:write`. Send one `url` or up to 5 `videos`.
+
+```typescript
+const { data: session, error } = await soundlink.videos.import({
+  url: 'https://cdn.example.com/promo.mp4',
+});
+
+const { data: batch } = await soundlink.videos.import({
+  videos: [
+    { url: 'https://cdn.example.com/a.mp4' },
+    { url: 'https://cdn.example.com/b.mov' },
+  ],
+});
+
+// Poll until status is 'ready', 'partial', or 'failed'
+const { data: status } = await soundlink.videos.importStatus(session!.sessionId);
+// status.videoId (single), status.videoIds and status.counts (batch), status.error (failed)
+```
+
+Use the returned video IDs in `selectedCreatives` when creating a `full_control` campaign or adding creatives. `soundlink.videos.import` does not take an `Idempotency-Key` and is not retried automatically. On `429 rate_limit_exceeded`, wait `error.retryAfter` seconds before trying again.
+
 ## Configuration
 
 ```typescript
@@ -459,7 +482,6 @@ await server.close();
 
 ## Roadmap
 
-- Video import helpers (`videos:write`) — when prioritized
 - Webhook helpers — when Public API webhooks ship
 
 ## Releases

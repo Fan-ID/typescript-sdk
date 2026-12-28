@@ -1,7 +1,12 @@
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Soundlink } from '../../src/index.js';
-import { BASE_URL, TEST_API_KEY } from '../mocks/handlers.js';
+import {
+  BASE_URL,
+  TEST_API_KEY,
+  errorEnvelope,
+  successEnvelope,
+} from '../mocks/handlers.js';
 import { server } from '../mocks/server.js';
 
 describe('Wallet resource', () => {
@@ -1518,5 +1523,114 @@ describe('Campaign batch and retention-weekly', () => {
         items: [{ soundlink_id: 'sl_from_campaign', cohort_week: '2026-08-03' }],
       },
     });
+  });
+});
+
+describe('Videos resource', () => {
+  let soundlink: Soundlink;
+
+  beforeEach(() => {
+    soundlink = new Soundlink({ apiKey: TEST_API_KEY, baseUrl: BASE_URL });
+  });
+
+  it('imports a single video', async () => {
+    const response = await soundlink.videos.import({
+      url: 'https://cdn.example.com/promo.mp4',
+    });
+
+    expect(response).toMatchObject({
+      error: null,
+      data: { sessionId: 'session-1', status: 'processing', count: 1 },
+    });
+  });
+
+  it('imports a batch of videos without an Idempotency-Key', async () => {
+    const body = {
+      videos: [
+        { url: 'https://cdn.example.com/a.mp4' },
+        { url: 'https://cdn.example.com/b.mov' },
+      ],
+    };
+    let sentBody: unknown;
+    let idempotencyKey: string | null = 'unset';
+    server.use(
+      http.post(`${BASE_URL}/v1/videos/import`, async ({ request }) => {
+        sentBody = await request.json();
+        idempotencyKey = request.headers.get('Idempotency-Key');
+        return successEnvelope({
+          sessionId: 'session-2',
+          status: 'processing',
+          count: 2,
+        });
+      }),
+    );
+
+    const response = await soundlink.videos.import(body);
+
+    expect(sentBody).toEqual(body);
+    expect(idempotencyKey).toBeNull();
+    expect(response.data?.count).toBe(2);
+  });
+
+  it('does not retry a rate-limited import', async () => {
+    let attempts = 0;
+    server.use(
+      http.post(`${BASE_URL}/v1/videos/import`, () => {
+        attempts += 1;
+        return errorEnvelope('rate_limit_exceeded', 'Too many imports.', 429, {
+          'Retry-After': '3600',
+        });
+      }),
+    );
+
+    const response = await soundlink.videos.import({
+      url: 'https://cdn.example.com/promo.mp4',
+    });
+
+    expect(attempts).toBe(1);
+    expect(response.error).toMatchObject({
+      code: 'rate_limit_exceeded',
+      retryAfter: 3600,
+    });
+  });
+
+  it('does not retry an import after a server error', async () => {
+    let attempts = 0;
+    server.use(
+      http.post(`${BASE_URL}/v1/videos/import`, () => {
+        attempts += 1;
+        return errorEnvelope('internal_error', 'Failed to enqueue video import', 500);
+      }),
+    );
+
+    const response = await soundlink.videos.import({
+      url: 'https://cdn.example.com/promo.mp4',
+    });
+
+    expect(attempts).toBe(1);
+    expect(response.error?.code).toBe('internal_error');
+  });
+
+  it('gets the status of an import session', async () => {
+    const response = await soundlink.videos.importStatus('session-1');
+
+    expect(response).toMatchObject({
+      error: null,
+      data: { sessionId: 'session-1', status: 'ready', videoId: 'video-1' },
+    });
+  });
+
+  it('encodes the session ID in the status path', async () => {
+    let path = '';
+    server.use(
+      http.get(`${BASE_URL}/v1/videos/import/:sessionId`, ({ request }) => {
+        path = new URL(request.url).pathname;
+        return successEnvelope({ sessionId: 'a/b', status: 'processing' });
+      }),
+    );
+
+    await soundlink.videos.importStatus('a/b');
+
+    expect(path).toBe('/v1/videos/import/a%2Fb');
   });
 });
