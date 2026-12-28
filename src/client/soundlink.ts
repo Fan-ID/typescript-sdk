@@ -6,6 +6,7 @@ import {
   PixelsResource,
   SoundlinksResource,
   StrategiesResource,
+  VideosResource,
   WalletResource,
 } from '../resources/index.js';
 import type { SoundlinkOptions } from '../types/api.js';
@@ -45,6 +46,9 @@ export class Soundlink {
   /** Organization Meta pixels. Read needs `pixels:read`; write needs `pixels:write`. */
   readonly pixels: PixelsResource;
 
+  /** Import videos into the organization library. Requires `videos:write` scope. */
+  readonly videos: VideosResource;
+
   /** List, fetch, and manage campaigns. Read needs `campaigns:read`; writes need `campaigns:write`. */
   readonly campaigns: CampaignsResource;
 
@@ -67,6 +71,7 @@ export class Soundlink {
     this.wallet = new WalletResource(http);
     this.strategies = new StrategiesResource(http);
     this.pixels = new PixelsResource(http);
+    this.videos = new VideosResource(http);
     this.campaigns = new CampaignsResource(http);
     this.soundlinks = new SoundlinksResource(http);
     this.metrics = new MetricsResource(http);

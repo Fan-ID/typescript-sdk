@@ -73,6 +73,9 @@ import type {
   UpdateCampaignAutoRenewRequest,
   UpdateCampaignTiersRequest,
   UpdatePixelRequest,
+  VideoImportRequest,
+  VideoImportStartData,
+  VideoImportStatusData,
   WalletData,
   WalletTransactionsData,
   WalletTransactionsParams,
@@ -340,6 +343,49 @@ export class PixelsResource {
   sendTestEvent(pixelId: string): Promise<ApiResponse<PixelTestEventData>> {
     return this.http.post<PixelTestEventData>({
       path: `/pixels/${encodeURIComponent(pixelId)}/test-events`,
+    });
+  }
+}
+
+/** Organization video library (`/v1/videos/import`). Requires `videos:write`. */
+export class VideosResource {
+  constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Import one video, or a batch of up to 5, from public HTTPS MP4 or QuickTime URLs.
+   *
+   * Maps to `POST /v1/videos/import`. Requires `videos:write`.
+   * Returns a `sessionId`. Poll {@link VideosResource.importStatus} until `status`
+   * is `ready`, `partial`, or `failed`.
+   * Does not require an `Idempotency-Key` and is not retried automatically.
+   * On `429 rate_limit_exceeded`, wait `error.retryAfter` seconds before retrying.
+   *
+   * @example
+   * ```ts
+   * const { data } = await soundlink.videos.import({
+   *   url: 'https://cdn.example.com/promo.mp4',
+   * });
+   * ```
+   */
+  import(body: VideoImportRequest): Promise<ApiResponse<VideoImportStartData>> {
+    return this.http.post<VideoImportStartData>({
+      path: '/videos/import',
+      body,
+      retry: false,
+    });
+  }
+
+  /**
+   * Status of a video import session.
+   *
+   * Maps to `GET /v1/videos/import/{sessionId}`. Requires `videos:write`.
+   * A single import returns `videoId` when ready. A batch returns `videoIds` and `counts`.
+   *
+   * @param sessionId - Session ID returned by {@link VideosResource.import}.
+   */
+  importStatus(sessionId: string): Promise<ApiResponse<VideoImportStatusData>> {
+    return this.http.get<VideoImportStatusData>({
+      path: `/videos/import/${encodeURIComponent(sessionId)}`,
     });
   }
 }

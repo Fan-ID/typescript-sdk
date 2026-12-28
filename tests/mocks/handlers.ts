@@ -1211,4 +1211,27 @@ export const handlers: HttpHandler[] = [
       },
     });
   }),
+
+  http.post(`${BASE_URL}/v1/videos/import`, async ({ request }) => {
+    const body = (await request.json()) as { videos?: unknown[] };
+    return HttpResponse.json(
+      {
+        data: {
+          sessionId: 'session-1',
+          status: 'processing',
+          count: body.videos?.length ?? 1,
+        },
+        meta: { requestId: REQUEST_ID },
+      },
+      { status: 202 },
+    );
+  }),
+
+  http.get(`${BASE_URL}/v1/videos/import/:sessionId`, ({ params }) =>
+    successEnvelope({
+      sessionId: params.sessionId,
+      status: 'ready',
+      videoId: 'video-1',
+    }),
+  ),
 ];
