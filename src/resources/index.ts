@@ -40,6 +40,8 @@ import type {
   DecreaseCampaignBudgetData,
   DecreaseCampaignBudgetRequest,
   EngagementExportParams,
+  EngagementListData,
+  EngagementListParams,
   EngagementRow,
   ExportCollection,
   AddCampaignCreativesData,
@@ -990,6 +992,7 @@ export class SoundlinkEngagementMetricsResource {
  * ```ts
  * await soundlink.metrics.overview(campaignId);
  * await soundlink.metrics.breakdown.list(campaignId);
+ * await soundlink.metrics.engagement.list(campaignId);
  * await soundlink.metrics.engagement.export(campaignId);
  * ```
  */
@@ -997,7 +1000,7 @@ export class MetricsResource {
   /** Per-day country breakdown and JSONL export. */
   readonly breakdown: BreakdownMetricsResource;
 
-  /** Per-track engagement JSONL export. */
+  /** Per-track engagement list and JSONL export. */
   readonly engagement: EngagementMetricsResource;
 
   constructor(private readonly http: HttpClient) {
@@ -1210,7 +1213,7 @@ export class BreakdownMetricsResource {
 /**
  * Per-track engagement metrics (`campaign_engagement_daily` schema).
  *
- * Access via `soundlink.metrics.engagement`. JSONL export only (no paginated list).
+ * Access via `soundlink.metrics.engagement`.
  */
 export class EngagementMetricsResource {
   /**
@@ -1247,5 +1250,32 @@ export class EngagementMetricsResource {
       http,
       '/campaigns/metrics/engagement/export/batch',
     );
+  }
+
+  /**
+   * Paginated per-day, per-track engagement rows.
+   *
+   * Maps to `GET /v1/campaigns/{campaignId}/metrics/engagement`.
+   * Max `pageSize` is **500** (default 50).
+   *
+   * @param campaignId - Campaign identifier.
+   * @param params - Date range, engagement context filter, pagination, and sort.
+   */
+  list(
+    campaignId: string,
+    params: EngagementListParams = {},
+  ): Promise<ApiResponse<EngagementListData>> {
+    return this.http.get<EngagementListData>({
+      path: `/campaigns/${encodeURIComponent(campaignId)}/metrics/engagement`,
+      query: {
+        startDate: params.startDate,
+        endDate: params.endDate,
+        engagementContext: params.engagementContext,
+        page: params.page,
+        pageSize: params.pageSize,
+        sortBy: params.sortBy,
+        sortOrder: params.sortOrder,
+      },
+    });
   }
 }

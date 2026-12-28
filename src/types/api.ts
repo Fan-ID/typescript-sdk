@@ -87,6 +87,9 @@ export type SoundlinkBreakdownSortBy = 'report_date' | 'country_code';
 /** Allowed `sortBy` values for soundlink engagement list requests. */
 export type SoundlinkEngagementSortBy = 'report_date';
 
+/** Allowed `sortBy` values for campaign engagement list requests. */
+export type EngagementSortBy = 'report_date';
+
 /** Sort direction for list endpoints. */
 export type SortOrder = 'asc' | 'desc';
 
@@ -805,6 +808,30 @@ export interface EngagementRow {
   returning_listener_streams: number;
   streams: number;
   spl: number;
+}
+
+/** Paginated campaign engagement list payload. */
+export interface EngagementListData {
+  schemaVersion: string;
+  items: EngagementRow[];
+  pagination: Pagination;
+}
+
+/**
+ * Query params for {@link EngagementMetricsResource.list}.
+ *
+ * Defaults to the last 90 days ending today; max **90 days** per request.
+ */
+export interface EngagementListParams extends DateRangeParams {
+  page?: number;
+  /** Default: `50`. Max: **500**. */
+  pageSize?: number;
+  /** Filter to a single engagement context. Omit to return both. */
+  engagementContext?: EngagementContext;
+  /** Default: `report_date`. */
+  sortBy?: EngagementSortBy;
+  /** Default: `asc`. */
+  sortOrder?: SortOrder;
 }
 
 /** Paginated breakdown list payload. */
