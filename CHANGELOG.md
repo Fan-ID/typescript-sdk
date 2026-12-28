@@ -1,5 +1,11 @@
 # soundlink
 
+## 2.22.0
+
+### Minor Changes
+
+- [#88](https://github.com/Fan-ID/typescript-sdk/pull/88) [`ecce9bb`](https://github.com/Fan-ID/typescript-sdk/commit/ecce9bb94835990d2dd51924e873bd5047d928f4) Thanks [@jotanarciso](https://github.com/jotanarciso)! - Add `metrics.engagement.list` for paginated campaign engagement rows.
+
 ## 2.21.1
 
 ### Patch Changes
